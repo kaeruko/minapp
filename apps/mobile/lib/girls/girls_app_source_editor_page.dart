@@ -549,7 +549,18 @@ class _GirlsAppSourceEditorPageState extends State<GirlsAppSourceEditorPage> {
           ),
         ),
         keyboardVisible
-            ? const SizedBox.shrink()
+            ? Padding(
+                padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton.icon(
+                    key: const Key('girls-source-editor-dismiss-keyboard'),
+                    onPressed: () => _editorFocusNode.unfocus(),
+                    icon: const Icon(Icons.keyboard_hide_rounded, size: 20),
+                    label: const Text('完了'),
+                  ),
+                ),
+              )
             : Padding(
                 padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
                 child: FilledButton.icon(
