@@ -515,6 +515,37 @@ void main() {
           same(inputState));
       expect(afterResize.focusNode.hasFocus, isTrue);
       expect(tester.getSize(codeField).height, greaterThan(80));
+
+      final Finder dismissKeyboard = find.byKey(
+        const Key('girls-source-editor-dismiss-keyboard'),
+      );
+      expect(dismissKeyboard, findsOneWidget);
+      expect(find.text('完了'), findsOneWidget);
+
+      const String pasted = '<html>pasted from AI</html>';
+      tester.testTextInput.enterText(pasted);
+      await tester.pump();
+      expect(
+        tester.widget<TextField>(codeField).controller!.text,
+        pasted,
+      );
+
+      tester.testTextInput.log.clear();
+      await tester.tap(dismissKeyboard);
+      await tester.pumpAndSettle();
+      expect(focusNode.hasFocus, isFalse);
+      expect(
+        tester.testTextInput.log.any(
+          (call) =>
+              call.method == 'TextInput.hide' ||
+              call.method == 'TextInput.clearClient',
+        ),
+        isTrue,
+      );
+      expect(
+        tester.widget<TextField>(codeField).controller!.text,
+        pasted,
+      );
       expect(tester.takeException(), isNull);
     },
   );
