@@ -138,7 +138,15 @@ void main() {
       const Offset(0, -260),
     );
     await tester.pumpAndSettle();
-    expect(find.text('犬の画像を追加したい'), findsOneWidget);
+    expect(find.text('AIへのお願いの例'), findsOneWidget);
+    expect(find.text('「背景をピンクにしたい」'), findsOneWidget);
+    expect(find.text('「ボタンをもっとかわいくしたい」'), findsOneWidget);
+    final Finder example = find.text('「犬の画像を追加したい」');
+    expect(example, findsOneWidget);
+    expect(
+      find.ancestor(of: example, matching: find.byType(InkWell)),
+      findsNothing,
+    );
     expect(find.text('コードを編集！'), findsOneWidget);
 
     await tester.tap(openEditor);
