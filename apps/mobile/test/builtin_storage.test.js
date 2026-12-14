@@ -411,6 +411,46 @@ test('minappchi cleaning poop restores one health while an empty toilet does not
   assert.deepEqual(pet.nativeStore.get(PET_KEY), pet.state());
 });
 
+test('minappchi workshop metabolism reduces fullness and adds poop every 10 seconds', async () => {
+  const pet = launch('minappchi', {
+    nativeStore: new Map([[PET_KEY, {
+      ...alive(),
+      nextHungerAt: NOW + 10000,
+      nextPoopAt: NOW + 10000,
+    }]]),
+  });
+  await settled();
+
+  const initial = pet.state();
+  pet.now(NOW + 9999);
+  pet.tick();
+  await settled();
+  assert.deepEqual(pet.state(), initial);
+
+  pet.now(NOW + 10000);
+  pet.tick();
+  await settled();
+  assert.equal(pet.state().fullness, initial.fullness - 1);
+  assert.equal(pet.state().poop, initial.poop + 1);
+  assert.equal(pet.state().health, initial.health);
+  assert.equal(pet.nativeStore.get(PET_KEY).fullness, initial.fullness - 1);
+  assert.equal(pet.nativeStore.get(PET_KEY).poop, initial.poop + 1);
+
+  pet.now(NOW + 19999);
+  pet.tick();
+  await settled();
+  assert.equal(pet.state().fullness, initial.fullness - 1);
+  assert.equal(pet.state().poop, initial.poop + 1);
+
+  pet.now(NOW + 20000);
+  pet.tick();
+  await settled();
+  assert.equal(pet.state().fullness, initial.fullness - 2);
+  assert.equal(pet.state().poop, initial.poop + 2);
+  assert.equal(pet.state().health, initial.health);
+  assert.deepEqual(pet.nativeStore.get(PET_KEY), pet.state());
+});
+
 test('minappchi timer and action writes share a lock until native acknowledgement', async () => {
   const page = launch('minappchi', { automatic: false, nativeStore: new Map([[PET_KEY, alive()]]) });
   page.reply(page.requests[0]);
