@@ -787,12 +787,15 @@
 
     snackButton.addEventListener('click', () => withAction(async () => {
       if (state.phase !== 'alive') return;
-      if (state.fullness >= MAX_FULLNESS) {
+      const hungry = state.fullness < MAX_FULLNESS;
+      const needsRecovery = state.health < MAX_HEALTH;
+      if (!hungry && !needsRecovery) {
         setMessage('もう おなかいっぱいだよ。');
         return;
       }
-      state.fullness += 1;
-      setMessage('もぐもぐ。おいしい！');
+      if (hungry) state.fullness += 1;
+      if (needsRecovery) state.health += 1;
+      setMessage(needsRecovery ? 'もぐもぐ。げんきが すこし もどった！' : 'もぐもぐ。おいしい！');
     }));
 
     flushButton.addEventListener('click', () => withAction(async () => {
@@ -802,7 +805,9 @@
         return;
       }
       state.poop = 0;
-      setMessage('じゃーっ！ すっきり！');
+      const needsRecovery = state.health < MAX_HEALTH;
+      if (needsRecovery) state.health += 1;
+      setMessage(needsRecovery ? 'じゃーっ！ すっきり！ げんきも もどった！' : 'じゃーっ！ すっきり！');
     }));
 
     nextEggButton.addEventListener('click', () => withAction(async () => {
