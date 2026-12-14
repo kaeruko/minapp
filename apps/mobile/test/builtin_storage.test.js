@@ -143,6 +143,7 @@ const egg = (generation = 3) => ({
 const alive = () => ({
   ...egg(), phase: 'alive', eggAt: NOW - 20000, hatchAt: NOW - 5000,
   bornAt: NOW - 5000, nextHungerAt: NOW + 1000, nextPoopAt: NOW + 2000,
+  metabolismRevision: 2,
 });
 
 test('memo waits for load, immediately hands off snapshots and only marks the latest acknowledged input saved', async () => {
@@ -409,6 +410,53 @@ test('minappchi cleaning poop restores one health while an empty toilet does not
   assert.equal(pet.state().fullness, 5);
   assert.equal(pet.state().health, 3);
   assert.deepEqual(pet.nativeStore.get(PET_KEY), pet.state());
+});
+
+test('minappchi existing pet keeps its stats and switches legacy timers to workshop speed', async () => {
+  const { metabolismRevision: oldRevision, ...legacy } = alive();
+  assert.equal(oldRevision, 2);
+  const oldPet = {
+    ...legacy,
+    fullness: 5,
+    health: 1,
+    poop: 0,
+    nextHungerAt: NOW + 2 * 60 * 60 * 1000,
+    nextPoopAt: NOW + 4 * 60 * 60 * 1000,
+  };
+  const pet = launch('minappchi', { nativeStore: new Map([[PET_KEY, oldPet]]) });
+  await settled();
+
+  assert.equal(pet.state().metabolismRevision, 2);
+  assert.equal(pet.state().nextHungerAt, NOW + 10000);
+  assert.equal(pet.state().nextPoopAt, NOW + 10000);
+  assert.equal(pet.state().fullness, 5);
+  assert.equal(pet.state().health, 1);
+  assert.equal(pet.state().poop, 0);
+  assert.deepEqual(pet.nativeStore.get(PET_KEY), pet.state());
+
+  const reopened = launch('minappchi', { nativeStore: pet.nativeStore });
+  await settled();
+  assert.equal(reopened.state().nextHungerAt, NOW + 10000);
+  assert.equal(reopened.state().nextPoopAt, NOW + 10000);
+  assert.equal(writes(reopened).length, 0);
+
+  pet.now(NOW + 10000);
+  pet.tick();
+  await settled();
+  assert.equal(pet.state().fullness, 4);
+  assert.equal(pet.state().poop, 1);
+  assert.equal(pet.state().health, 1);
+  assert.equal(pet.nativeStore.get(PET_KEY).fullness, 4);
+});
+
+test('minappchi rejects an unknown metabolism revision instead of guessing', async () => {
+  const invalid = { ...alive(), metabolismRevision: 999 };
+  const pet = launch('minappchi', { nativeStore: new Map([[PET_KEY, invalid]]) });
+  await settled();
+  assert.equal(pet.state(), null);
+  assert.equal(writes(pet).length, 0);
+  assert.equal(pet.element('snack').disabled, true);
+  assert.match(pet.element('message').textContent, /Unsupported metabolism revision/);
 });
 
 test('minappchi workshop metabolism reduces fullness and adds poop every 10 seconds', async () => {
