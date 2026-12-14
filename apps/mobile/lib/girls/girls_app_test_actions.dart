@@ -139,6 +139,23 @@ class _GirlsAppTestActionsState extends State<GirlsAppTestActions> {
     );
   }
 
+  Future<void> _previewAfterSourceSave() async {
+    final ManagedGirlsApp app = widget.detail.summary;
+    if (app.sourceRevision == null) {
+      throw StateError('Source preview requires an editable source revision.');
+    }
+    await _openSession(
+      create: () => _previewApi.createGroupDraftPreview(
+        accessToken: widget.session.accessToken,
+        groupId: app.app.groupId,
+        appId: app.app.appId,
+      ),
+      titleSuffix: 'プレビュー',
+      refreshDraftRuntime: true,
+      rethrowErrors: true,
+    );
+  }
+
   Future<void> _editSource() async {
     final ManagedGirlsApp app = widget.detail.summary;
     final int? sourceRevision = app.sourceRevision;
@@ -157,6 +174,7 @@ class _GirlsAppTestActionsState extends State<GirlsAppTestActions> {
           appId: app.app.appId,
           title: app.app.title,
           expectedRevision: sourceRevision,
+          onPreviewRequested: _previewAfterSourceSave,
           shopSourceAppId: app.app.shopSourceAppId,
           builtinId: app.app.builtinId,
           onSaved: (int revision) async {
@@ -180,6 +198,7 @@ class _GirlsAppTestActionsState extends State<GirlsAppTestActions> {
     required Future<GirlsAppTestSession> Function() create,
     required String titleSuffix,
     bool refreshDraftRuntime = false,
+    bool rethrowErrors = false,
   }) async {
     setState(() {
       _busy = true;
@@ -212,6 +231,7 @@ class _GirlsAppTestActionsState extends State<GirlsAppTestActions> {
       );
     } catch (error) {
       if (mounted) setState(() => _error = girlsMessageFor(error));
+      if (rethrowErrors) rethrow;
     } finally {
       if (mounted && _busy) setState(() => _busy = false);
     }
