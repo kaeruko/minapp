@@ -504,22 +504,30 @@ class _GirlsAppEditEntryPageState extends State<GirlsAppEditEntryPage> {
                   ),
                 ),
                 const SizedBox(height: 22),
-                const _IdeaPill(
+                const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 6),
+                  child: Text(
+                    'AIへのお願いの例',
+                    key: Key('girls-edit-entry-ideas-heading'),
+                    style: TextStyle(
+                      color: _ink,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                const _IdeaExample(
                   icon: Icons.palette_rounded,
                   label: '背景をピンクにしたい',
-                  color: Color(0xFFF4D2BF),
                 ),
-                const SizedBox(height: 10),
-                const _IdeaPill(
+                const _IdeaExample(
                   icon: Icons.star_rounded,
                   label: 'ボタンをもっとかわいくしたい',
-                  color: Color(0xFFFFE3A8),
                 ),
-                const SizedBox(height: 10),
-                const _IdeaPill(
+                const _IdeaExample(
                   icon: Icons.pets_rounded,
                   label: '犬の画像を追加したい',
-                  color: Color(0xFFF5D6CE),
                 ),
                 if (_error != null) ...<Widget>[
                   const SizedBox(height: 14),
@@ -697,48 +705,32 @@ class _BigCopyButton extends StatelessWidget {
   }
 }
 
-class _IdeaPill extends StatelessWidget {
-  const _IdeaPill({
+class _IdeaExample extends StatelessWidget {
+  const _IdeaExample({
     required this.icon,
     required this.label,
-    required this.color,
   });
 
   final IconData icon;
   final String label;
-  final Color color;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(14, 10, 18, 10),
-      decoration: BoxDecoration(
-        color: const Color(0xFFFFF8EE).withValues(alpha: .93),
-        borderRadius: BorderRadius.circular(26),
-        border: Border.all(color: const Color(0xFFE1C7C9)),
-        boxShadow: const <BoxShadow>[
-          BoxShadow(
-            color: Color(0x1A604943),
-            blurRadius: 8,
-            offset: Offset(0, 3),
-          ),
-        ],
-      ),
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 7),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          CircleAvatar(
-            radius: 22,
-            backgroundColor: color,
-            child: Icon(icon, color: _lavender),
-          ),
-          const SizedBox(width: 12),
+          Icon(icon, size: 19, color: _lavender),
+          const SizedBox(width: 10),
           Expanded(
             child: Text(
-              label,
+              '「$label」',
               style: const TextStyle(
                 color: _ink,
-                fontSize: 15,
-                fontWeight: FontWeight.w900,
+                fontSize: 14,
+                height: 1.4,
+                fontWeight: FontWeight.w600,
               ),
             ),
           ),
