@@ -281,6 +281,156 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('successful save offers preview and preserves edit flow',
+      (WidgetTester tester) async {
+    final GirlsSourceArchive archive = GirlsSourceArchive.fromEntries(
+      <String, Uint8List>{
+        'index.html': Uint8List.fromList(utf8.encode('<html>original</html>')),
+      },
+    );
+    final List<int> savedRevisions = <int>[];
+    int previewCount = 0;
+    final GirlsAppManagementApi api = GirlsAppManagementApi(
+      baseUri: Uri.parse('https://example.com'),
+      client: MockClient((http.Request request) async {
+        if (request.method == 'GET') {
+          return http.Response.bytes(
+            archive.encode(),
+            200,
+            headers: <String, String>{
+              'content-type': 'application/zip',
+              'x-minapp-source-revision': '1',
+              'x-minapp-source-sha256': '0' * 64,
+            },
+          );
+        }
+        if (request.method == 'POST') {
+          final int revision =
+              int.parse(request.url.queryParameters['revision']!);
+          return http.Response(
+            jsonEncode(<String, Object?>{'revision': revision + 1}),
+            200,
+            headers: const <String, String>{'content-type': 'application/json'},
+          );
+        }
+        fail('Unexpected request: ${request.method} ${request.url}');
+      }),
+    );
+    addTearDown(api.close);
+
+    await tester.pumpWidget(MaterialApp(
+      home: GirlsAppSourceEditorPage(
+        api: api,
+        accessToken: 'test-token',
+        groupId: _groupId,
+        appId: _appId,
+        title: 'わたしのアプリ',
+        expectedRevision: 1,
+        onSaved: (int revision) async => savedRevisions.add(revision),
+        onPreviewRequested: () async => previewCount += 1,
+      ),
+    ));
+    await tester.pumpAndSettle();
+    final Finder code = find.byKey(const Key('girls-source-editor-code'));
+    final Finder save = find.byKey(const Key('girls-source-editor-save'));
+
+    await tester.enterText(code, '<html>first edit</html>');
+    await tester.pump();
+    expect(find.byKey(const Key('girls-source-editor-preview-dialog')),
+        findsNothing);
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+
+    expect(savedRevisions, <int>[2]);
+    expect(find.byKey(const Key('girls-source-editor-preview-dialog')),
+        findsOneWidget);
+    expect(find.text('保存できたよ！'), findsOneWidget);
+    expect(previewCount, 0);
+    await tester.tap(find.byKey(const Key('girls-source-editor-preview-later')));
+    await tester.pumpAndSettle();
+    expect(previewCount, 0);
+    expect(find.byType(GirlsAppSourceEditorPage), findsOneWidget);
+
+    await tester.enterText(code, '<html>second edit</html>');
+    await tester.pump();
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    expect(savedRevisions, <int>[2, 3]);
+    await tester.tap(find.byKey(const Key('girls-source-editor-preview-open')));
+    await tester.pumpAndSettle();
+    expect(previewCount, 1);
+    expect(find.byType(GirlsAppSourceEditorPage), findsOneWidget);
+    expect(
+      tester.widget<TextField>(code).controller!.text,
+      '<html>second edit</html>',
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('failed save never offers preview',
+      (WidgetTester tester) async {
+    final GirlsSourceArchive archive = GirlsSourceArchive.fromEntries(
+      <String, Uint8List>{
+        'index.html': Uint8List.fromList(utf8.encode('<html>original</html>')),
+      },
+    );
+    int previewCount = 0;
+    final GirlsAppManagementApi api = GirlsAppManagementApi(
+      baseUri: Uri.parse('https://example.com'),
+      client: MockClient((http.Request request) async {
+        if (request.method == 'GET') {
+          return http.Response.bytes(
+            archive.encode(),
+            200,
+            headers: <String, String>{
+              'content-type': 'application/zip',
+              'x-minapp-source-revision': '1',
+              'x-minapp-source-sha256': '0' * 64,
+            },
+          );
+        }
+        if (request.method == 'POST') {
+          return http.Response(
+            jsonEncode(<String, Object?>{
+              'code': 'source_conflict',
+              'message': 'source save rejected',
+            }),
+            409,
+            headers: const <String, String>{'content-type': 'application/json'},
+          );
+        }
+        fail('Unexpected request: ${request.method} ${request.url}');
+      }),
+    );
+    addTearDown(api.close);
+    await tester.pumpWidget(MaterialApp(
+      home: GirlsAppSourceEditorPage(
+        api: api,
+        accessToken: 'test-token',
+        groupId: _groupId,
+        appId: _appId,
+        title: 'わたしのアプリ',
+        expectedRevision: 1,
+        onPreviewRequested: () async => previewCount += 1,
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+      find.byKey(const Key('girls-source-editor-code')),
+      '<html>unsaved edit</html>',
+    );
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('girls-source-editor-save')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('girls-source-editor-preview-dialog')),
+        findsNothing);
+    expect(previewCount, 0);
+    expect(find.byType(GirlsAppSourceEditorPage), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('source editor inside Girls shell keeps its input connection',
       (WidgetTester tester) async {
     tester.view.devicePixelRatio = 1;
