@@ -30,6 +30,7 @@ class GirlsAppEditEntryPage extends StatefulWidget {
     this.shopSourceAppId,
     this.builtinId,
     this.onSaved,
+    this.onPreviewRequested,
     this.onRenamed,
     this.onIconChanged,
     super.key,
@@ -44,6 +45,7 @@ class GirlsAppEditEntryPage extends StatefulWidget {
   final String? shopSourceAppId;
   final String? builtinId;
   final Future<void> Function(int revision)? onSaved;
+  final Future<void> Function()? onPreviewRequested;
   final Future<void> Function()? onRenamed;
   final Future<void> Function()? onIconChanged;
 
@@ -333,6 +335,7 @@ class _GirlsAppEditEntryPageState extends State<GirlsAppEditEntryPage> {
           appId: widget.appId,
           title: _currentTitle,
           expectedRevision: _currentRevision,
+          onPreviewRequested: widget.onPreviewRequested,
           onSaved: (int revision) async {
             if (!mounted) return;
             setState(() => _currentRevision = revision);
