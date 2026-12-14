@@ -21,6 +21,7 @@ class GirlsAppSourceEditorPage extends StatefulWidget {
     required this.title,
     required this.expectedRevision,
     this.onSaved,
+    this.onPreviewRequested,
     super.key,
   });
 
@@ -31,6 +32,7 @@ class GirlsAppSourceEditorPage extends StatefulWidget {
   final String title;
   final int expectedRevision;
   final Future<void> Function(int revision)? onSaved;
+  final Future<void> Function()? onPreviewRequested;
 
   @override
   State<GirlsAppSourceEditorPage> createState() =>
@@ -353,6 +355,7 @@ class _GirlsAppSourceEditorPageState extends State<GirlsAppSourceEditorPage> {
       _saving = true;
       _error = null;
     });
+    bool saved = false;
     try {
       for (final MapEntry<String, String> entry in _draftTexts.entries) {
         archive.writeText(entry.key, entry.value);
@@ -375,12 +378,48 @@ class _GirlsAppSourceEditorPageState extends State<GirlsAppSourceEditorPage> {
         await onSaved(revision);
         if (!mounted) return;
       }
-
+      saved = true;
     } catch (error) {
       if (!mounted) return;
       setState(() => _error = girlsMessageFor(error));
     } finally {
       if (mounted) setState(() => _saving = false);
+    }
+    if (!saved || !mounted) return;
+
+    final Future<void> Function()? preview = widget.onPreviewRequested;
+    if (preview == null) return;
+
+    _editorFocusNode.unfocus();
+    final bool? shouldPreview = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext dialogContext) => AlertDialog(
+        key: const Key('girls-source-editor-preview-dialog'),
+        title: const Text('保存できたよ！'),
+        content: const Text('アレンジしたアプリをプレビューする？\nまだ公開版には反映されていないよ。'),
+        actions: <Widget>[
+          TextButton(
+            key: const Key('girls-source-editor-preview-later'),
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('あとで'),
+          ),
+          FilledButton.icon(
+            key: const Key('girls-source-editor-preview-open'),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            icon: const Icon(Icons.play_arrow_rounded),
+            label: const Text('プレビュー'),
+          ),
+        ],
+      ),
+    );
+    if (shouldPreview != true || !mounted) return;
+
+    try {
+      await preview();
+    } catch (error) {
+      if (mounted) {
+        setState(() => _error = 'プレビューを開けませんでした: $error');
+      }
     }
   }
 
