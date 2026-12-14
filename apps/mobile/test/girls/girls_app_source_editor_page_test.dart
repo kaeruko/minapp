@@ -327,7 +327,9 @@ void main() {
         title: 'わたしのアプリ',
         expectedRevision: 1,
         onSaved: (int revision) async => savedRevisions.add(revision),
-        onPreviewRequested: () async => previewCount += 1,
+        onPreviewRequested: () async {
+          previewCount += 1;
+        },
       ),
     ));
     await tester.pumpAndSettle();
@@ -411,7 +413,9 @@ void main() {
         appId: _appId,
         title: 'わたしのアプリ',
         expectedRevision: 1,
-        onPreviewRequested: () async => previewCount += 1,
+        onPreviewRequested: () async {
+          previewCount += 1;
+        },
       ),
     ));
     await tester.pumpAndSettle();
