@@ -359,6 +359,58 @@ test('minappchi pending initial save blocks ticks/actions and failure permanentl
   assert.equal(page.element('next-egg').disabled, true);
 });
 
+test('minappchi snacks restore health even with a full belly and persist the recovery', async () => {
+  const weakened = { ...alive(), fullness: 5, health: 1, poop: 0 };
+  const pet = launch('minappchi', { nativeStore: new Map([[PET_KEY, weakened]]) });
+  await settled();
+  assert.equal(pet.element('fullness').textContent, '●●●●●');
+  assert.equal(pet.element('health').textContent, '♥♡♡');
+  assert.equal(pet.element('pet-stage').children.length > 0, true);
+
+  pet.element('snack').emit('click');
+  await settled();
+  assert.equal(pet.state().health, 2);
+  assert.equal(pet.state().fullness, 5);
+  assert.equal(pet.element('health').textContent, '♥♥♡');
+  assert.equal(pet.nativeStore.get(PET_KEY).health, 2);
+
+  pet.element('snack').emit('click');
+  await settled();
+  assert.equal(pet.state().health, 3);
+  assert.equal(pet.element('health').textContent, '♥♥♥');
+  assert.equal(pet.nativeStore.get(PET_KEY).health, 3);
+
+  pet.element('snack').emit('click');
+  await settled();
+  assert.equal(pet.state().health, 3);
+  assert.equal(pet.state().fullness, 5);
+  assert.equal(pet.element('message').textContent, 'もう おなかいっぱいだよ。');
+});
+
+test('minappchi cleaning poop restores one health while an empty toilet does not', async () => {
+  const weakened = { ...alive(), fullness: 4, health: 1, poop: 2 };
+  const pet = launch('minappchi', { nativeStore: new Map([[PET_KEY, weakened]]) });
+  await settled();
+
+  pet.element('flush').emit('click');
+  await settled();
+  assert.equal(pet.state().poop, 0);
+  assert.equal(pet.state().health, 2);
+  assert.equal(pet.element('health').textContent, '♥♥♡');
+  assert.equal(pet.nativeStore.get(PET_KEY).health, 2);
+
+  pet.element('flush').emit('click');
+  await settled();
+  assert.equal(pet.state().health, 2);
+  assert.equal(pet.element('message').textContent, 'まだ ながすものはないよ。');
+
+  pet.element('snack').emit('click');
+  await settled();
+  assert.equal(pet.state().fullness, 5);
+  assert.equal(pet.state().health, 3);
+  assert.deepEqual(pet.nativeStore.get(PET_KEY), pet.state());
+});
+
 test('minappchi timer and action writes share a lock until native acknowledgement', async () => {
   const page = launch('minappchi', { automatic: false, nativeStore: new Map([[PET_KEY, alive()]]) });
   page.reply(page.requests[0]);
