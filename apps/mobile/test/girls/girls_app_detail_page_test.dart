@@ -310,6 +310,15 @@ void main() {
     expect(detailLoads, 1);
     expect(revision, 2);
 
+    expect(
+      find.byKey(const Key('girls-source-editor-preview-dialog')),
+      findsOneWidget,
+    );
+    await tester.tap(
+      find.byKey(const Key('girls-source-editor-preview-later')),
+    );
+    await tester.pumpAndSettle();
+
     await tester.pageBack();
     await tester.pumpAndSettle();
     expect(find.byType(GirlsAppEditEntryPage), findsOneWidget);
