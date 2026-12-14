@@ -11,6 +11,7 @@ import '../hosted_authoring_projects_api.dart';
 import 'api.dart';
 import 'girls_errors.dart';
 import 'girls_app_management_api.dart';
+import 'girls_app_preview_api.dart';
 import 'girls_app_source_editor_page.dart';
 import 'girls_app_thumbnail.dart';
 import 'girls_apps_cache.dart';
@@ -370,6 +371,45 @@ class _GirlsAppsPageState extends State<GirlsAppsPage> {
     );
   }
 
+  Future<void> _previewSavedBlankApp({
+    required HostedGroup group,
+    required HostedGroupApp app,
+  }) async {
+    final GirlsAppPreviewApi previewApi = GirlsAppPreviewApi(
+      baseUri: widget.api.baseUri,
+      client: widget.api.httpClient,
+    );
+    try {
+      final GirlsAppTestSession session = await previewApi.createGroupDraftPreview(
+        accessToken: widget.session.accessToken,
+        groupId: group.groupId,
+        appId: app.appId,
+      );
+      if (!mounted) return;
+      final GirlsPreviewRuntimeTransport transport = GirlsPreviewRuntimeTransport(
+        delegate: widget.api.runtimeClient,
+        previewApi: previewApi,
+        accessToken: widget.session.accessToken,
+        groupId: group.groupId,
+        appId: app.appId,
+        runtimeToken: session.runtimeToken,
+        groupScope: true,
+      );
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute<void>(
+          builder: (BuildContext context) => HostedAppWebViewPage.session(
+            title: '${app.title}（プレビュー）',
+            contentUri: session.contentUri,
+            runtimeToken: session.runtimeToken,
+            runtimeTransport: transport,
+          ),
+        ),
+      );
+    } finally {
+      previewApi.close();
+    }
+  }
+
   Future<void> _createBlankApp() async {
     final HostedGroup? group = _currentGroup;
     if (group == null) {
@@ -418,6 +458,10 @@ class _GirlsAppsPageState extends State<GirlsAppsPage> {
             appId: created.appId,
             title: created.title,
             expectedRevision: created.sourceRevision!,
+            onPreviewRequested: () => _previewSavedBlankApp(
+              group: group,
+              app: created,
+            ),
           ),
         ),
       );
