@@ -72,7 +72,7 @@ Google Drive file ID:
 .\scripts\build-mobile-kobo-aab.ps1
 ```
 
-既定では `pubspec.yaml` のversion（現在 `0.2.4+8`）を使用する。
+既定では `pubspec.yaml` のversion（現在 `0.2.5+9`）を使用する。
 Google Playへさらに次のビルドをアップロードする場合は、version codeを明示して増やす。
 
 ```powershell
