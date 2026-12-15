@@ -55,7 +55,7 @@ void main() {
       'assets/girls/girls_footer_base.svg',
     );
     final RegExp outline = RegExp(
-      r'id="footer-outline"[\\s\\S]*?style="[^"]*fill:none"',
+      r'id="footer-outline"[\s\S]*?style="[^"]*fill:none"',
     );
     expect(outline.hasMatch(svg), isTrue);
     expect(
