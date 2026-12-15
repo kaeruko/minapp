@@ -2,8 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
 const String _girlsFooterAsset = 'assets/girls/girls_footer_base.svg';
-const Color _footerInactive = Color(0xFFFCF5E9);
-const Color _footerActive = Color(0xFFF9DDE8);
+// Light translucent hills let the underlying Girls cloud artwork show through.
+const Color _footerInactive = Color(0x80FCF5E9);
+const Color _footerActive = Color(0xADF9DDE8);
 const Color _footerText = Color(0xFF6F514B);
 const Color _footerSelectedText = Color(0xFF745B9E);
 
