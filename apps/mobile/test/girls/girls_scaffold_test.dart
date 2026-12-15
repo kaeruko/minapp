@@ -95,6 +95,27 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('cloud artwork reaches behind the footer on tall phones', (
+    WidgetTester tester,
+  ) async {
+    await showShell(
+      tester,
+      size: const Size(390, 932),
+    );
+    final Rect cloudImage = tester.getRect(
+      find.byKey(const Key('girls-body-background')),
+    );
+    final Rect footer = tester.getRect(find.byKey(const Key('footer-content')));
+    final Image background = tester.widget<Image>(
+      find.byKey(const Key('girls-body-background')),
+    );
+
+    expect(cloudImage.bottom, greaterThanOrEqualTo(footer.bottom));
+    expect(cloudImage.height, greaterThan(390 * 1984 / 1200));
+    expect(background.fit, BoxFit.cover);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('page background decoration covers title and body', (
     WidgetTester tester,
   ) async {
