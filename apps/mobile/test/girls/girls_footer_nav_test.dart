@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:minapp_mobile/girls/girls_footer_nav.dart';
 
@@ -25,7 +26,7 @@ void main() {
         'fill',
         const Color(0xFF010101),
       ),
-      const Color(0xFFFCF5E9),
+      const Color(0x80FCF5E9),
     );
     expect(
       mapper.substitute(
@@ -34,7 +35,7 @@ void main() {
         'fill',
         const Color(0xFF020202),
       ),
-      const Color(0xFFF9DDE8),
+      const Color(0xADF9DDE8),
     );
     expect(
       mapper.substitute(
@@ -44,6 +45,24 @@ void main() {
         const Color(0xFFF3DAA8),
       ),
       const Color(0xFFF3DAA8),
+    );
+  });
+
+  testWidgets('footer SVG has an outline without an opaque base fill', (
+    WidgetTester tester,
+  ) async {
+    final String svg = await rootBundle.loadString(
+      'assets/girls/girls_footer_base.svg',
+    );
+    final RegExp outline = RegExp(
+      r'id="footer-outline"[\\s\\S]*?style="[^"]*fill:none"',
+    );
+    expect(outline.hasMatch(svg), isTrue);
+    expect(
+      const GirlsFooterColorMapper(GirlsFooterTab.home)
+          .substitute(null, 'ellipse', 'fill', const Color(0xFF020202))
+          .a,
+      lessThan(1),
     );
   });
 
