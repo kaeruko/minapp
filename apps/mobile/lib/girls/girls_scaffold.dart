@@ -458,7 +458,10 @@ class _GirlsBodyBackground extends StatelessWidget {
         child: LayoutBuilder(
           builder: (BuildContext context, BoxConstraints constraints) {
             final double imageWidth = math.min(constraints.maxWidth, 600);
-            final double imageHeight = imageWidth * 1984 / 1200;
+            // Keep the cloud artwork behind the translucent footer even on
+            // tall phones. Cover the height without tiling or stretching it.
+            final double imageHeight =
+                math.max(constraints.maxHeight, imageWidth * 1984 / 1200);
             return ClipRect(
               child: Stack(
                 fit: StackFit.expand,
@@ -474,29 +477,10 @@ class _GirlsBodyBackground extends StatelessWidget {
                       key: const Key('girls-body-background'),
                       width: imageWidth,
                       height: imageHeight,
-                      fit: BoxFit.contain,
+                      fit: BoxFit.cover,
+                      alignment: Alignment.topCenter,
                     ),
                   ),
-                  // The source is not a seamless tile. Fade to cream instead of
-                  // repeating clouds or exposing a hard edge on tall screens.
-                  if (constraints.maxHeight > imageHeight)
-                    Positioned(
-                      top: math.max(0, imageHeight - 96),
-                      width: imageWidth,
-                      height: 96,
-                      child: const DecoratedBox(
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.topCenter,
-                            end: Alignment.bottomCenter,
-                            colors: <Color>[
-                              Color(0x00FCF4E9),
-                              _girlsCream,
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
                 ],
               ),
             );
