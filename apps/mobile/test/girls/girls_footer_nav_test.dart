@@ -48,7 +48,7 @@ void main() {
     );
   });
 
-  testWidgets('footer has a milky surface under translucent pastel hills', (
+  testWidgets('footer is solid white only inside its cloud silhouette', (
     WidgetTester tester,
   ) async {
     final String svg = await rootBundle.loadString(
@@ -62,13 +62,19 @@ void main() {
     expect(outlineIndex, greaterThan(tabsIndex));
 
     final RegExp surface = RegExp(
-      r'id="footer-surface"[\s\S]*?style="fill:#fff6d5;fill-opacity:0\.72;stroke:none"',
+      r'<path\s+id="footer-surface"[\s\S]*?d="([^"]+)"[\s\S]*?style="fill:#ffffff;fill-opacity:1;stroke:none"',
     );
     final RegExp outline = RegExp(
-      r'id="footer-outline"[\s\S]*?style="[^"]*fill:none"',
+      r'<path\s+id="footer-outline"[\s\S]*?d="([^"]+)"',
     );
-    expect(surface.hasMatch(svg), isTrue);
-    expect(outline.hasMatch(svg), isTrue);
+    final RegExpMatch? surfaceMatch = surface.firstMatch(svg);
+    final RegExpMatch? outlineMatch = outline.firstMatch(svg);
+    expect(surfaceMatch, isNotNull);
+    expect(outlineMatch, isNotNull);
+    expect(surfaceMatch!.group(1), outlineMatch!.group(1),
+        reason: 'Only the cloud outline must be painted white.');
+    expect(svg.contains('<rect'), isFalse,
+        reason: 'The area outside the cloud must remain transparent.');
 
     final GirlsFooterColorMapper mapper =
         const GirlsFooterColorMapper(GirlsFooterTab.home);
