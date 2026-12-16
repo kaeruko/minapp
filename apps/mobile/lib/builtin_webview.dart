@@ -437,6 +437,9 @@ class _BuiltInWebViewPageState extends State<BuiltInWebViewPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: widget.transparentBackground ? Colors.transparent : null,
+      // GirlsScaffold already adjusts its body for the iOS keyboard. Avoid a
+      // second inset subtraction that can collapse the embedded WebView.
+      resizeToAvoidBottomInset: !GirlsScaffoldChromeScope.isEmbedded(context),
       appBar: widget.showAppBar &&
               !GirlsScaffoldChromeScope.isEmbedded(context)
           ? AppBar(title: Text(widget.title))
