@@ -50,6 +50,47 @@ void main() {
     });
   }
 
+  testWidgets('Girls embedded memo keeps one keyboard resize owner',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetViewInsets);
+
+    await tester.pumpWidget(const MaterialApp(
+      home: GirlsScaffold(
+        body: GirlsScaffoldChromeScope(
+          child: BuiltInWebViewPage(
+            appId: 'memo',
+            title: 'マイメモ帳',
+            assetPath: 'assets/builtin/memo_pad/index.html',
+          ),
+        ),
+        bottomNavigationBar: SizedBox(height: 82),
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    final Finder outer = find.byType(Scaffold).first;
+    final Finder inner = find.byType(Scaffold).last;
+    expect(find.byType(Scaffold), findsNWidgets(2));
+    expect(tester.widget<Scaffold>(outer).resizeToAvoidBottomInset, isTrue);
+    expect(tester.widget<Scaffold>(inner).resizeToAvoidBottomInset, isFalse);
+    expect(
+      platform.controllers.single.assets,
+      <String>['assets/builtin/memo_pad/index.html'],
+    );
+
+    tester.view.viewInsets = const FakeViewPadding(bottom: 340);
+    await tester.pumpAndSettle();
+    expect(tester.widget<Scaffold>(outer).resizeToAvoidBottomInset, isTrue);
+    expect(tester.widget<Scaffold>(inner).resizeToAvoidBottomInset, isFalse);
+    expect(tester.getSize(inner).height, greaterThan(100));
+    expect(find.byType(BuiltInWebViewPage), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('standalone built-in respects explicit title bar hiding',
       (WidgetTester tester) async {
     await open(tester, showAppBar: false);
