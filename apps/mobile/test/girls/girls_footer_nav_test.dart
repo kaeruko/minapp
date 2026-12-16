@@ -48,22 +48,38 @@ void main() {
     );
   });
 
-  testWidgets('footer SVG has an outline without an opaque base fill', (
+  testWidgets('footer has a milky surface under translucent pastel hills', (
     WidgetTester tester,
   ) async {
     final String svg = await rootBundle.loadString(
       'assets/girls/girls_footer_base.svg',
     );
+    final int surfaceIndex = svg.indexOf('id="footer-surface"');
+    final int tabsIndex = svg.indexOf('id="tab-home"');
+    final int outlineIndex = svg.indexOf('id="footer-outline"');
+    expect(surfaceIndex, greaterThan(0));
+    expect(tabsIndex, greaterThan(surfaceIndex));
+    expect(outlineIndex, greaterThan(tabsIndex));
+
+    final RegExp surface = RegExp(
+      r'id="footer-surface"[\s\S]*?style="fill:#fff6d5;fill-opacity:0\.72;stroke:none"',
+    );
     final RegExp outline = RegExp(
       r'id="footer-outline"[\s\S]*?style="[^"]*fill:none"',
     );
+    expect(surface.hasMatch(svg), isTrue);
     expect(outline.hasMatch(svg), isTrue);
-    expect(
-      const GirlsFooterColorMapper(GirlsFooterTab.home)
-          .substitute(null, 'ellipse', 'fill', const Color(0xFF020202))
-          .a,
-      lessThan(1),
-    );
+
+    final GirlsFooterColorMapper mapper =
+        const GirlsFooterColorMapper(GirlsFooterTab.home);
+    final Color inactive =
+        mapper.substitute(null, 'ellipse', 'fill', const Color(0xFF020202));
+    final Color active =
+        mapper.substitute(null, 'ellipse', 'fill', const Color(0xFF010101));
+    expect(inactive.a, greaterThan(0));
+    expect(inactive.a, lessThan(1));
+    expect(active.a, greaterThan(inactive.a));
+    expect(active.a, lessThan(1));
   });
 
   testWidgets('Girls footer SVG and five illustrated destinations render', (
