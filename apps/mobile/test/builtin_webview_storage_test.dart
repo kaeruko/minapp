@@ -75,7 +75,8 @@ void main() {
     final Finder outer = find.byType(Scaffold).first;
     final Finder inner = find.byType(Scaffold).last;
     expect(find.byType(Scaffold), findsNWidgets(2));
-    expect(tester.widget<Scaffold>(outer).resizeToAvoidBottomInset, isTrue);
+    // The outer GirlsScaffold uses Flutter's default (keyboard-aware) resize.
+    expect(tester.widget<Scaffold>(outer).resizeToAvoidBottomInset, isNull);
     expect(tester.widget<Scaffold>(inner).resizeToAvoidBottomInset, isFalse);
     expect(
       platform.controllers.single.assets,
@@ -84,7 +85,8 @@ void main() {
 
     tester.view.viewInsets = const FakeViewPadding(bottom: 340);
     await tester.pumpAndSettle();
-    expect(tester.widget<Scaffold>(outer).resizeToAvoidBottomInset, isTrue);
+    // The outer GirlsScaffold uses Flutter's default (keyboard-aware) resize.
+    expect(tester.widget<Scaffold>(outer).resizeToAvoidBottomInset, isNull);
     expect(tester.widget<Scaffold>(inner).resizeToAvoidBottomInset, isFalse);
     expect(tester.getSize(inner).height, greaterThan(100));
     expect(find.byType(BuiltInWebViewPage), findsOneWidget);
