@@ -130,7 +130,7 @@ data "archive_file" "official_shop_directory_source" {
 
   type        = "zip"
   source_dir  = each.value.source_dir
-  excludes    = concat(["icon.webp"], try(each.value.excludes, []))
+  excludes    = each.key == "coordinate-book" ? sort(tolist(setsubtract(fileset(each.value.source_dir, "**"), toset(each.value.files)))) : concat(["icon.webp"], try(each.value.excludes, []))
   output_path = "${path.module}/minapp-hosted-shop-${each.key}-v${each.value.version}.zip"
 }
 
