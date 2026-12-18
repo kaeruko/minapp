@@ -233,6 +233,25 @@ class HostedCatalogBackendTests(unittest.TestCase):
         )
         self.assertEqual([app["app_id"] for app in visible], [forked["app_id"]])
 
+    def test_community_can_discover_unpublished_novel_builtins(self) -> None:
+        alice = self._register("alice")
+        installed = self.backend.install_builtin(
+            alice, HOSTED_COMMUNITY_GROUP_ID, "shiba-game"
+        )
+        records = self.backend._group_app_items(HOSTED_COMMUNITY_GROUP_ID)
+        self.assertEqual(len(records), 1)
+        novel_editor = dict(records[0])
+        novel_editor["builtin_id"] = {"S": "novel-editor"}
+        with patch.object(
+            self.backend, "_group_app_items", return_value=[novel_editor]
+        ):
+            visible = self.backend.list_group_apps(
+                alice, HOSTED_COMMUNITY_GROUP_ID
+            )
+        self.assertEqual(len(visible), 1)
+        self.assertEqual(visible[0]["app_id"], installed["app_id"])
+        self.assertEqual(visible[0]["builtin_id"], "novel-editor")
+
     def test_app_count_guard_applies_to_forks(self) -> None:
         alice = self._register("alice")
         group = self.backend.create_group(alice, "設定資料室")
