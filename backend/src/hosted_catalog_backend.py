@@ -182,7 +182,14 @@ class HostedCatalogBackend(HostedPlatformBackend):
             items = [
                 item
                 for item in items
-                if _optional_number(item, "published_version") is not None
+                if (
+                    _optional_number(item, "published_version") is not None
+                    or (
+                        _optional_string(item, "source_kind") == "builtin"
+                        and _optional_string(item, "builtin_id")
+                        in {"novel-editor", "novel-starter"}
+                    )
+                )
                 and _optional_string(item, "visibility_state") != "hidden"
                 and _optional_string(item, "deletion_state") is None
             ]
