@@ -95,22 +95,22 @@ locals {
     coordinate-book = {
       app_id     = "d3ec03fcdea27d6f88ae0c783d16f77e"
       title      = "わたしのコーデ帳"
-      version    = 2
+      version    = 3
       source_dir = "${local.minapp_apps_source_root}/coordinate_book"
       files = [
-        "bottom_001.png",
-        "coordinate_model.png",
+        "bottom_001.webp",
+        "coordinate_model.webp",
         "index.html",
-        "top_001.png",
-        "top_002.png",
-        "top_003.png",
-        "top_004.png",
-        "top_005.png",
-        "top_006.png",
-        "top_007.png",
-        "top_008.png",
-        "top_009.png",
-        "top_010.png",
+        "top_001.webp",
+        "top_002.webp",
+        "top_003.webp",
+        "top_004.webp",
+        "top_005.webp",
+        "top_006.webp",
+        "top_007.webp",
+        "top_008.webp",
+        "top_009.webp",
+        "top_010.webp",
       ]
       excludes     = ["coordinate_book.png", "editor.html", "sample.png", "test.html", "tops_sheet_001.png", "tools"]
       published_at = "2026-12-17T13:01:00Z"
