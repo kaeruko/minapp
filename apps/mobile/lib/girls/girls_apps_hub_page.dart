@@ -305,7 +305,9 @@ class _GirlsAppsPageState extends State<GirlsAppsPage> {
       if (mounted && generation == _loadGeneration) {
         if (successfullyFetchedApps == null) widget.cache?.clear();
         setState(() {
-          _error = '$loadStage: ${girlsMessageFor(cause)}';
+          _error = successfullyFetchedApps != null
+              ? 'ノベルメーカー: ${girlsMessageFor(cause)}'
+              : girlsMessageFor(cause);
           if (successfullyFetchedApps != null) {
             _activeGroups = loadedGroups;
             _currentGroup = loadedGroup;
