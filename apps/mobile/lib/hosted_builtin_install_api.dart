@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import 'api.dart';
@@ -362,7 +363,13 @@ class HostedBuiltinInstallApi {
     );
     final Map<String, Object?> payload = _decodeJsonObject(response);
     if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw _apiException(response.statusCode, payload);
+      final ApiException failure = _apiException(response.statusCode, payload);
+      assert(() {
+        debugPrint('Builtin lookup failed: GET /hosted/groups/:groupId/apps '
+            'HTTP ${failure.statusCode} error_code=${failure.code}');
+        return true;
+      }());
+      throw failure;
     }
     if (payload.length != 1 || !payload.containsKey('apps')) {
       throw const FormatException(
@@ -414,7 +421,16 @@ class HostedBuiltinInstallApi {
 
     final Map<String, Object?> payload = _decodeJsonObject(response);
     if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw _apiException(response.statusCode, payload);
+      final ApiException failure = _apiException(response.statusCode, payload);
+      assert(() {
+        debugPrint(
+          'Builtin install failed: POST /hosted/groups/:groupId/apps/install '
+          'builtin_id=$builtinId HTTP ${failure.statusCode} '
+          'error_code=${failure.code}',
+        );
+        return true;
+      }());
+      throw failure;
     }
 
     final HostedGroupApp app = HostedGroupApp.fromJson(payload);
