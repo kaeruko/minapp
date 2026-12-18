@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -678,8 +677,6 @@ class _GirlsAppsPageState extends State<GirlsAppsPage> {
               const _LoadingCard()
             else if (_currentGroup == null)
               const _MissingCommunityCard()
-            else if (_error != null && makers.isEmpty)
-              const SizedBox.shrink()
             else if (makers.isEmpty)
               const _EmptyMakerCard()
             else
@@ -704,8 +701,6 @@ class _GirlsAppsPageState extends State<GirlsAppsPage> {
               const _LoadingCard()
             else if (_currentGroup == null)
               const _MissingCommunityCard()
-            else if (_error != null && apps.isEmpty)
-              const SizedBox.shrink()
             else if (apps.isEmpty)
               const _EmptyAppsCard()
             else
