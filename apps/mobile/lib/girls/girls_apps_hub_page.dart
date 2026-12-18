@@ -183,6 +183,8 @@ class _GirlsAppsPageState extends State<GirlsAppsPage> {
       _busy = true;
       _error = null;
     });
+    String loadStage = 'GET /hosted/groups';
+    List<ManagedGirlsApp>? fetchedApps;
     try {
       final List<HostedGroup> groups = await widget.api.listGroups(
         accessToken,
@@ -213,15 +215,27 @@ class _GirlsAppsPageState extends State<GirlsAppsPage> {
         return;
       }
 
-      // Discover makers and managed apps concurrently. Sample artwork belongs
-      // to opening the Novel maker, not to displaying the app list.
-      final results = await (
-        _loadMakers(accessToken, currentGroup.groupId),
-        _managementApi.listApps(accessToken),
-      ).wait;
-      final HostedGroupApp novelEditor = results.$1.$1;
-      final List<HostedAuthoringAppContract> contracts = results.$1.$2;
-      final List<ManagedGirlsApp> managed = results.$2;
+      // Keep managed apps visible even when automatic maker setup fails.
+      // Sample artwork belongs to opening the Novel maker, not this list.
+      loadStage = 'GET managed apps';
+      final List<ManagedGirlsApp> managed =
+          await _managementApi.listApps(accessToken);
+      fetchedApps = managed
+          .where((ManagedGirlsApp app) =>
+              app.app.groupId == currentGroup!.groupId)
+          .toList(growable: false);
+      if (!mounted || generation != _loadGeneration) return;
+      setState(() {
+        _activeGroups = groups;
+        _currentGroup = currentGroup;
+        _apps = fetchedApps;
+      });
+
+      loadStage = 'ensure Novel Editor and GET authoring contracts';
+      final makerResults =
+          await _loadMakers(accessToken, currentGroup.groupId);
+      final HostedGroupApp novelEditor = makerResults.$1;
+      final List<HostedAuthoringAppContract> contracts = makerResults.$2;
 
       final Set<String> authoringAppIds = contracts
           .map((HostedAuthoringAppContract contract) => contract.appId)
@@ -269,15 +283,21 @@ class _GirlsAppsPageState extends State<GirlsAppsPage> {
       if (previousId != currentGroup.groupId) {
         widget.onCurrentGroupChanged?.call(currentGroup);
       }
-    } catch (error) {
+    } catch (error, stackTrace) {
+      assert(() {
+        final String detail = error is ApiException
+            ? 'HTTP ${error.statusCode}, error_code=${error.code}'
+            : 'exception_type=${error.runtimeType}';
+        debugPrint('Girls apps load failed at $loadStage: $detail');
+        debugPrintStack(stackTrace: stackTrace);
+        return true;
+      }());
       if (mounted && generation == _loadGeneration) {
-        widget.cache?.clear();
         setState(() {
-          _error = girlsMessageFor(_loadError(error));
-          _makers = const [];
-          _apps = const [];
-          _activeGroups = null;
-          _novelEditorAppId = null;
+          _error = '$loadStage: ${girlsMessageFor(error)}';
+          // Keep successfully fetched apps and any prior maker snapshot.
+          // The error remains visible; failed data is never treated as loaded.
+          if (fetchedApps != null) _apps = fetchedApps;
         });
       }
     } finally {
@@ -296,14 +316,6 @@ class _GirlsAppsPageState extends State<GirlsAppsPage> {
     final contracts =
         await _contractApi.listApps(accessToken: accessToken, groupId: groupId);
     return (editor, contracts);
-  }
-
-  Object _loadError(Object error) {
-    if (error is ParallelWaitError<Object?, (AsyncError?, AsyncError?)>) {
-      final errors = error.errors;
-      return errors.$1?.error ?? errors.$2!.error;
-    }
-    return error;
   }
 
   Future<String?> _askBlankAppTitle() async {
