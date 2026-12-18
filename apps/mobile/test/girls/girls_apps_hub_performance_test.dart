@@ -266,6 +266,40 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('failed Novel auto-install keeps managed apps visible',
+      (tester) async {
+    final api = HostedGirlsApi(
+        baseUri: Uri.parse('https://example.test'),
+        client: MockClient((request) async {
+          if (request.method == 'GET' &&
+              request.url.path == '/hosted/groups/$_groupId/apps') {
+            return _json({'apps': <Object>[]});
+          }
+          if (request.method == 'POST' &&
+              request.url.path == '/hosted/groups/$_groupId/apps/install') {
+            expect(jsonDecode(request.body), {'builtin_id': 'novel-starter'});
+            return _json({
+              'error': 'builtin_already_installed',
+              'message': 'このビルトインアプリはすでに入っています。',
+            }, 409);
+          }
+          return _response(request);
+        }));
+    await tester.pumpWidget(_page(api, GirlsAppsCache()));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('ノベルメーカー:'), findsOneWidget);
+    expect(find.textContaining('このビルトインアプリはすでに入っています。'),
+        findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('みんあぷっち'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('みんあぷっち'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('parallel request error clears cached data and stops spinners',
       (tester) async {
     final cache = GirlsAppsCache();
