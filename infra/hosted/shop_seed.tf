@@ -93,11 +93,11 @@ locals {
       published_at = "2026-09-30T10:58:00Z"
     }
     coordinate-book = {
-      app_id       = "d3ec03fcdea27d6f88ae0c783d16f77e"
-      title        = "わたしのコーデ帳"
-      version      = 2
-      source_dir   = "${local.minapp_apps_source_root}/coordinate_book"
-      files        = [
+      app_id     = "d3ec03fcdea27d6f88ae0c783d16f77e"
+      title      = "わたしのコーデ帳"
+      version    = 2
+      source_dir = "${local.minapp_apps_source_root}/coordinate_book"
+      files = [
         "bottom_001.png",
         "coordinate_model.png",
         "index.html",
