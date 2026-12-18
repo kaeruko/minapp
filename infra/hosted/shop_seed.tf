@@ -118,10 +118,12 @@ locals {
   }
 
   official_shop_icons = {
-    shiba-game     = "${local.minapp_apps_source_root}/shiba_donguri/icon.webp"
-    shiba-goshujin = "${local.minapp_apps_source_root}/shiba_goshujin/icon.webp"
-    shopping-town  = "${local.minapp_apps_source_root}/shopping_town/icon.webp"
-    ol-home        = "${local.minapp_apps_source_root}/ol_home/icon.webp"
+    shiba-game      = "${local.minapp_apps_source_root}/shiba_donguri/icon.webp"
+    shiba-goshujin  = "${local.minapp_apps_source_root}/shiba_goshujin/icon.webp"
+    shopping-town   = "${local.minapp_apps_source_root}/shopping_town/icon.webp"
+    ol-home         = "${local.minapp_apps_source_root}/ol_home/icon.webp"
+    coordinate-book = "${local.minapp_apps_source_root}/coordinate_book/icon.webp"
+    omiai-nekosan   = "${local.minapp_apps_source_root}/omiai_nekosan/icon.webp"
   }
 }
 
