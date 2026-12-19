@@ -99,6 +99,18 @@ locals {
       source_dir = "${local.minapp_apps_source_root}/coordinate_book"
       files = [
         "bottom_001.webp",
+        "index.html",
+        "style.css",
+        "top_001.webp",
+        "top_002.webp",
+        "top_003.webp",
+        "top_004.webp",
+        "top_005.webp",
+        "top_006.webp",
+        "top_007.webp",
+        "top_008.webp",
+        "top_009.webp",
+        "top_010.webp",
         "ui/bag.webp",
         "ui/blue-button.webp",
         "ui/bottom.webp",
@@ -134,18 +146,6 @@ locals {
         "ui/top_008.webp",
         "ui/top_009.webp",
         "ui/top_010.webp",
-        "index.html",
-        "style.css",
-        "top_001.webp",
-        "top_002.webp",
-        "top_003.webp",
-        "top_004.webp",
-        "top_005.webp",
-        "top_006.webp",
-        "top_007.webp",
-        "top_008.webp",
-        "top_009.webp",
-        "top_010.webp",
       ]
       excludes     = ["coordinate_book.png", "editor.html", "sample.png", "test.html", "tops_sheet_001.png", "tools"]
       published_at = "2026-12-17T13:01:00Z"
