@@ -4,9 +4,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:minapp_mobile/builtin_webview.dart';
+import 'package:minapp_mobile/girls/girls_guest_home_page.dart';
 import 'package:minapp_mobile/girls/girls_persistent_app.dart';
 import 'package:minapp_mobile/girls/girls_session_store.dart';
 import 'package:minapp_mobile/girls/hosted_girls_api.dart';
+import 'package:minapp_mobile/hosted_guest_access.dart';
 
 void main() {
   testWidgets('fresh launch enters guest home instead of auth', (
@@ -147,6 +150,65 @@ void main() {
     await tester.tap(find.text('今はしない'));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('girls-guest-memo')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('returning from MinAppchi offers guests a way to arrange it', (
+    WidgetTester tester,
+  ) async {
+    int backendRequests = 0;
+    int authRequests = 0;
+    final MockClient client = MockClient((http.Request request) async {
+      backendRequests += 1;
+      return http.Response('unexpected', 500);
+    });
+    addTearDown(client.close);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: HostedGuestAccessScope(
+          onAuthenticationRequested: (_) async {
+            authRequests += 1;
+          },
+          child: GirlsGuestHomePage(
+            api: HostedGirlsApi(
+              baseUri: Uri.parse('https://girls-api.example.com'),
+              client: client,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final Finder card = find.byKey(const Key('girls-guest-minappchi'));
+    final Finder prompt = find.text('みんアプっちのアレンジには登録が必要です');
+    Future<void> playAndReturn() async {
+      await tester.tap(card);
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<BuiltInWebViewPage>(find.byType(BuiltInWebViewPage)).appId,
+        'minappchi',
+      );
+      expect(prompt, findsNothing);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(prompt, findsOneWidget);
+    }
+
+    await playAndReturn();
+    expect(find.textContaining('コピーを作って自分好みに'), findsOneWidget);
+    await tester.tap(find.text('今はしない'));
+    await tester.pumpAndSettle();
+    expect(card, findsOneWidget);
+    expect(prompt, findsNothing);
+    expect(authRequests, 0);
+
+    await playAndReturn();
+    await tester.tap(find.text('登録・ログインへ'));
+    await tester.pumpAndSettle();
+    expect(authRequests, 1);
+    expect(backendRequests, 0);
     expect(tester.takeException(), isNull);
   });
 

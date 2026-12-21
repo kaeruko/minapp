@@ -35,15 +35,17 @@ class HostedGuestAccessScope extends InheritedWidget {
   static Future<void> requireAuthentication(
     BuildContext context, {
     required String feature,
+    String? description,
   }) async {
     final HostedGuestAccessScope scope = of(context);
     final bool? continueToAuth = await showDialog<bool>(
       context: context,
       builder: (BuildContext dialogContext) => AlertDialog(
         title: Text('$featureには登録が必要です'),
-        content: const Text(
-          'ゲストのまま公開アプリで遊ぶことはできます。'
-          '自分のアプリへの追加や作成には、登録またはログインが必要です。',
+        content: Text(
+          description ??
+              'ゲストのまま公開アプリで遊ぶことはできます。'
+                  '自分のアプリへの追加や作成には、登録またはログインが必要です。',
         ),
         actions: <Widget>[
           TextButton(

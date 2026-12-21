@@ -13,6 +13,7 @@ const Color _lavender = Color(0xFF745B9E);
 const String _memoCardAsset = 'assets/girls/home/cards/memo_card.png';
 const String _minappchiCardAsset = 'assets/girls/home/cards/minappchi_card.png';
 const String _novelCardAsset = 'assets/girls/home/cards/novel_card.png';
+const String _minappchiLabel = 'みんアプっち';
 
 /// Login-free Girls entrance with bundled local apps and public shop browsing.
 class GirlsGuestHomePage extends StatelessWidget {
@@ -33,8 +34,8 @@ class GirlsGuestHomePage extends StatelessWidget {
     );
   }
 
-  Future<void> _launchBuiltin(BuildContext context, BuiltInApp app) {
-    return Navigator.of(context).push<void>(
+  Future<void> _launchBuiltin(BuildContext context, BuiltInApp app) async {
+    await Navigator.of(context).push<void>(
       MaterialPageRoute<void>(
         settings: GirlsPageRouteSettings(
           headerLaceBackgroundColor: app.topBackgroundColor,
@@ -45,6 +46,12 @@ class GirlsGuestHomePage extends StatelessWidget {
           assetPath: app.assetPath,
         ),
       ),
+    );
+    if (!context.mounted || app.id != 'minappchi') return;
+    await HostedGuestAccessScope.requireAuthentication(
+      context,
+      feature: '${_minappchiLabel}のアレンジ',
+      description: '登録・ログインすると、コピーを作って自分好みにアレンジできるよ。',
     );
   }
 
@@ -101,7 +108,7 @@ class GirlsGuestHomePage extends StatelessWidget {
                     _GuestAppCard(
                       key: const Key('girls-guest-minappchi'),
                       assetName: _minappchiCardAsset,
-                      label: 'みんアプっち',
+                      label: _minappchiLabel,
                       onTap: () => _launchBuiltin(context, minappchi),
                     ),
                     _GuestAppCard(
