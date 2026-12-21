@@ -412,22 +412,27 @@ class _GirlsHomeShopShellState extends State<GirlsHomeShopShell> {
       body: GirlsScaffoldChromeScope(
         onHome: () => _selectTab(GirlsFooterTab.home),
         onSharedFooterHiddenChanged: _setEditorFooterReplacementActive,
-        child: MediaQuery.removePadding(
-          context: context,
-          removeTop: true,
-          child: Theme(
-            data: nestedTheme,
-            child: Navigator(
-              key: _navigatorKey,
-              observers: <NavigatorObserver>[_navigatorObserver],
-              initialRoute: '/girls/home',
-              onGenerateInitialRoutes: (
-                NavigatorState navigator,
-                String initialRoute,
-              ) =>
-                  <Route<void>>[_rootRoute(GirlsFooterTab.home)],
-              onGenerateRoute: (RouteSettings settings) =>
-                  _rootRoute(GirlsFooterTab.home),
+        child: Builder(
+          builder: (BuildContext bodyContext) => MediaQuery.removePadding(
+            // Preserve the insets already consumed by GirlsScaffold's SafeArea.
+            // Using the outer shell context restores the bottom inset and
+            // leaves a strip of body artwork above the shared footer.
+            context: bodyContext,
+            removeTop: true,
+            child: Theme(
+              data: nestedTheme,
+              child: Navigator(
+                key: _navigatorKey,
+                observers: <NavigatorObserver>[_navigatorObserver],
+                initialRoute: '/girls/home',
+                onGenerateInitialRoutes: (
+                  NavigatorState navigator,
+                  String initialRoute,
+                ) =>
+                    <Route<void>>[_rootRoute(GirlsFooterTab.home)],
+                onGenerateRoute: (RouteSettings settings) =>
+                    _rootRoute(GirlsFooterTab.home),
+              ),
             ),
           ),
         ),

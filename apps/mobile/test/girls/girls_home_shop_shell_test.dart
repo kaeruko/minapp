@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:minapp_mobile/builtin_webview.dart';
 import 'package:minapp_mobile/girls/api.dart';
+import 'package:minapp_mobile/girls/girls_footer_nav.dart';
 import 'package:minapp_mobile/girls/girls_home_shop_shell.dart';
 import 'package:minapp_mobile/girls/girls_community.dart';
 import 'package:minapp_mobile/girls/girls_profile_page.dart';
@@ -188,6 +189,59 @@ void main() {
     expect(find.byKey(const Key('girls-footer-home')), findsOneWidget);
     expect(find.text('公式アプリ'), findsOneWidget);
     _expectHeaderOrder(tester, 'ホーム');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('embedded safe area reaches the shared footer without a gap', (
+    WidgetTester tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    tester.view.devicePixelRatio = 1;
+    tester.view.padding = const FakeViewPadding(top: 44, bottom: 34);
+    tester.view.viewPadding = const FakeViewPadding(top: 44, bottom: 34);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPadding);
+    addTearDown(tester.view.resetViewPadding);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: GirlsHomeShopShell(
+          api: _fakeApi(),
+          session: const AuthenticatedSession(
+            accessToken: 'test-token',
+            expiresIn: 3600,
+          ),
+          onLogout: () {},
+        ),
+      ),
+    );
+    await _finishRouteTransition(tester);
+
+    final NavigatorState navigator = tester.state<NavigatorState>(
+      find.descendant(
+        of: find.byType(GirlsHomeShopShell),
+        matching: find.byType(Navigator),
+      ).last,
+    );
+    // BuiltInWebViewPage also uses a Scaffold with a SafeArea body.
+    navigator.push<void>(
+      MaterialPageRoute<void>(
+        builder: (BuildContext context) => const Scaffold(
+          body: SafeArea(
+            child: SizedBox.expand(key: Key('embedded-body-probe')),
+          ),
+        ),
+      ),
+    );
+    await _finishRouteTransition(tester);
+
+    final Rect body = tester.getRect(
+      find.byKey(const Key('embedded-body-probe')),
+    );
+    final Rect footer = tester.getRect(find.byType(GirlsFooterNav));
+    expect(body.bottom, closeTo(footer.top, .001));
+    expect(footer.bottom, closeTo(844 - 34, .001));
     expect(tester.takeException(), isNull);
   });
 
