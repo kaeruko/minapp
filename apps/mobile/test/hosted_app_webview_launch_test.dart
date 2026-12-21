@@ -10,6 +10,7 @@ import 'package:minapp_mobile/hosted_authoring_bridge.dart';
 import 'package:minapp_mobile/hosted_authoring_launch_client.dart';
 import 'package:minapp_mobile/hosted_runtime_bridge.dart';
 import 'package:webview_flutter/webview_flutter.dart' show WebViewWidget;
+import 'package:webview_flutter_android/webview_flutter_android.dart';
 import 'package:webview_flutter_platform_interface/webview_flutter_platform_interface.dart';
 
 const String _contentToken = 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
@@ -53,8 +54,9 @@ void main() {
   }
 
   for (final bool embedded in <bool>[false, true]) {
-    testWidgets('hosted app title bar follows Girls embedding: $embedded',
+    testWidgets('Android Hosted app chrome follows Girls embedding: $embedded',
         (WidgetTester tester) async {
+      platform.useAndroidController = true;
       await openSession(
         tester,
         '/hosted/content/$_contentToken/index.html',
@@ -63,11 +65,25 @@ void main() {
 
       expect(find.byType(AppBar), embedded ? findsNothing : findsOneWidget);
       expect(find.byType(WebViewWidget), findsOneWidget);
+      final _FakeAndroidWebViewController controller =
+          platform.controller! as _FakeAndroidWebViewController;
+      expect(
+        controller.insetCalls,
+        embedded
+            ? <List<AndroidWebViewInsets>>[
+                <AndroidWebViewInsets>[
+                  AndroidWebViewInsets.statusBars,
+                  AndroidWebViewInsets.displayCutout,
+                ],
+              ]
+            : isEmpty,
+      );
       expect(tester.takeException(), isNull);
     });
 
     testWidgets('authoring keeps its title bar with Girls embedding: $embedded',
         (WidgetTester tester) async {
+      platform.useAndroidController = true;
       final Widget page = HostedAppWebViewPage.authoring(
         title: '作品を編集',
         launch: HostedAuthoringLaunchGrant(
@@ -96,6 +112,10 @@ void main() {
       expect(find.byType(AppBar), findsOneWidget);
       expect(find.text('作品を編集'), findsOneWidget);
       expect(find.byType(WebViewWidget), findsOneWidget);
+      expect(
+        (platform.controller! as _FakeAndroidWebViewController).insetCalls,
+        isEmpty,
+      );
       expect(tester.takeException(), isNull);
     });
   }
@@ -458,6 +478,7 @@ class _FakeAuthoringTransport extends Fake implements HostedAuthoringTransport {
 
 class _FakeWebViewPlatform extends WebViewPlatform {
   _FakeWebViewController? controller;
+  bool useAndroidController = false;
   final Map<String, Future<void>> pendingSetup = <String, Future<void>>{};
 
   @override
@@ -470,7 +491,9 @@ class _FakeWebViewPlatform extends WebViewPlatform {
   PlatformWebViewController createPlatformWebViewController(
     PlatformWebViewControllerCreationParams params,
   ) {
-    return controller = _FakeWebViewController(params, pendingSetup);
+    return controller = useAndroidController
+        ? _FakeAndroidWebViewController(params, pendingSetup)
+        : _FakeWebViewController(params, pendingSetup);
   }
 
   @override
@@ -566,6 +589,25 @@ class _FakeWebViewController extends PlatformWebViewController {
   Future<void> runJavaScript(String javaScript) async {
     scripts.add(javaScript);
   }
+}
+
+class _FakeAndroidWebViewController extends _FakeWebViewController
+    implements AndroidWebViewController {
+  _FakeAndroidWebViewController(super.params, super.pendingSetup);
+
+  final List<List<AndroidWebViewInsets>> insetCalls =
+      <List<AndroidWebViewInsets>>[];
+
+  @override
+  Future<void> setInsetsForWebContentToIgnore(
+    List<AndroidWebViewInsets> insets,
+  ) async {
+    expect(requests, isEmpty);
+    insetCalls.add(insets);
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 class _FakeNavigationDelegate extends PlatformNavigationDelegate {

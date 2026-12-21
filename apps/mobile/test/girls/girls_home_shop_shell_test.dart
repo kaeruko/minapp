@@ -192,7 +192,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('embedded safe area reaches the shared footer without a gap', (
+  testWidgets('embedded safe area fits between the shared header and footer', (
     WidgetTester tester,
   ) async {
     await tester.binding.setSurfaceSize(const Size(390, 844));
@@ -239,7 +239,11 @@ void main() {
     final Rect body = tester.getRect(
       find.byKey(const Key('embedded-body-probe')),
     );
+    final Rect header = tester.getRect(
+      find.byKey(const Key('girls-common-header')),
+    );
     final Rect footer = tester.getRect(find.byType(GirlsFooterNav));
+    expect(body.top, closeTo(header.bottom, .001));
     expect(body.bottom, closeTo(footer.top, .001));
     expect(footer.bottom, closeTo(844 - 34, .001));
     expect(tester.takeException(), isNull);

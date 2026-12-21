@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:webview_flutter/webview_flutter.dart';
+import 'package:webview_flutter_android/webview_flutter_android.dart';
 
 import 'girls/girls_scaffold.dart';
 import 'hosted_authoring_bridge.dart';
@@ -131,6 +132,7 @@ class _HostedAppWebViewPageState extends State<HostedAppWebViewPage> {
   );
 
   WebViewController? _controller;
+  bool _preparingWebView = false;
   String? _error;
   int _progress = 0;
   bool _bridgeFailed = false;
@@ -152,16 +154,15 @@ class _HostedAppWebViewPageState extends State<HostedAppWebViewPage> {
       widget.authoringLaunch?.contentFormat == _novelContentFormat;
 
   @override
-  void initState() {
-    super.initState();
-    _prepareWebView();
-  }
-
-  @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final ValueChanged<bool>? nextAction =
-        GirlsScaffoldChromeScope.sharedFooterHiddenAction(context);
+    final GirlsScaffoldChromeScope? chrome =
+        GirlsScaffoldChromeScope.maybeOf(context);
+    if (!_preparingWebView) {
+      _preparingWebView = true;
+      unawaited(_prepareWebView(embeddedInGirls: chrome != null));
+    }
+    final ValueChanged<bool>? nextAction = chrome?.onSharedFooterHiddenChanged;
     if (identical(nextAction, _sharedFooterHiddenAction)) return;
 
     if (_ownsSharedFooter) {
@@ -245,7 +246,7 @@ class _HostedAppWebViewPageState extends State<HostedAppWebViewPage> {
     }
   }
 
-  Future<void> _prepareWebView() async {
+  Future<void> _prepareWebView({required bool embeddedInGirls}) async {
     try {
       // Session validation can fail before a WebView exists. Keep it inside
       // the same error boundary so release builds show an error, not gray.
@@ -256,6 +257,19 @@ class _HostedAppWebViewPageState extends State<HostedAppWebViewPage> {
           unawaited(_handleWebPermissionRequest(request));
         },
       );
+      final platform = controller.platform;
+      if (embeddedInGirls &&
+          widget.authoringLaunch == null &&
+          platform is AndroidWebViewController) {
+        // Girls chrome already fits around the status bar and display cutout.
+        // Forwarding them again to CSS can add padding inside the WebView.
+        await platform.setInsetsForWebContentToIgnore(
+          const <AndroidWebViewInsets>[
+            AndroidWebViewInsets.statusBars,
+            AndroidWebViewInsets.displayCutout,
+          ],
+        );
+      }
       // Register the persistence bridge and navigation policy before child code
       // can run. Platform channel registration is asynchronous.
       await controller.setJavaScriptMode(JavaScriptMode.unrestricted);
