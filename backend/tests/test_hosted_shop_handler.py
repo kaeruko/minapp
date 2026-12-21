@@ -351,5 +351,179 @@ class HostedShopHandlerTests(unittest.TestCase):
         )
 
 
+
+class ShopCopyReuseTests(unittest.TestCase):
+    """Exercise shop copy identity handling without mutating real storage."""
+
+    def setUp(self) -> None:
+        from copy import deepcopy
+        from types import SimpleNamespace
+        from hosted_shop_backend import HostedShopBackend
+        from aws_backend import _string_attr
+        from hosted_platform_backend import _number_attr
+
+        self.shop_id = APP_ID
+        self.group_id = GROUP_ID
+        self.owner_id = USER_ID
+        self.existing_id = "d" * 32
+        self.zip_bytes = self._zip_bytes()
+        self.source_sha256 = self._sha256(self.zip_bytes)
+        self.existing = {
+            "app_id": _string_attr(self.existing_id),
+            "group_id": _string_attr(self.group_id),
+            "owner_user_id": _string_attr(self.owner_id),
+            "title": _string_attr("放課後ねこ"),
+            "source_kind": _string_attr("upload"),
+            "source_sha256": _string_attr(self.source_sha256),
+            "source_revision": _number_attr(2),
+            "editable": {"BOOL": True},
+        }
+        self._backend_type = HostedShopBackend
+        self._string_attr = _string_attr
+        self._number_attr = _number_attr
+        self._deepcopy = deepcopy
+        self._simple_namespace = SimpleNamespace
+
+    @staticmethod
+    def _zip_bytes() -> bytes:
+        import io
+        import zipfile
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w") as archive:
+            archive.writestr("index.html", "<p>dress</p>")
+        return buffer.getvalue()
+
+    @staticmethod
+    def _sha256(value: bytes) -> str:
+        import hashlib
+        return hashlib.sha256(value).hexdigest()
+
+    def _backend(self, existing_items: list[dict[str, Any]]):
+        test = self
+        class FakeShopBackend(self._backend_type):
+            def __init__(self):
+                self.items = test._deepcopy(existing_items)
+                self.write_calls = 0
+                self.link_calls = 0
+                self.read_zip_calls = 0
+
+            def _user_by_auth_subject(self, subject):
+                assert subject == "subject"
+                return test._simple_namespace(user_id=test.owner_id)
+
+            def _require_active_membership(self, user_id, group_id):
+                assert (user_id, group_id) == (test.owner_id, test.group_id)
+
+            def _current_shop_app(self, app_id):
+                assert app_id == test.shop_id
+                from hosted_catalog_backend import _files_json
+                return {
+                    "title": test._string_attr("放課後ねこ"),
+                    "published_files_json": test._string_attr(
+                        _files_json(["index.html"])
+                    ),
+                    "published_key": test._string_attr("published/item.zip"),
+                    "published_sha256": test._string_attr("f" * 64),
+                }
+
+            def _assert_version(self, app, version):
+                assert version == "1"
+
+            def _group_app_items(self, group_id):
+                assert group_id == test.group_id
+                return self.items
+
+            def _require_app_in_group(self, app_id, group_id):
+                assert group_id == test.group_id
+                return next(
+                    item for item in self.items
+                    if item["app_id"]["S"] == app_id
+                )
+
+            def _require_not_deleting(self, app):
+                if "deletion_state" in app:
+                    raise AssertionError("deleting app")
+
+            def _read_zip_object(self, **kwargs):
+                self.read_zip_calls += 1
+                return (test.zip_bytes, ["index.html"], "unused")
+
+            def _link_shop_copy(self, *, group_id, target_app_id, shop_app_id, shop_version):
+                self.link_calls += 1
+                assert (group_id, shop_app_id, shop_version) == (test.group_id, test.shop_id, 1)
+                for item in self.items:
+                    if item["app_id"]["S"] == target_app_id:
+                        item["shop_source_app_id"] = test._string_attr(shop_app_id)
+                        item["shop_source_version"] = test._number_attr(shop_version)
+
+            def _get_item(self, *, pk, sk):
+                if sk != "META":
+                    raise AssertionError(sk)
+                return next(
+                    (item for item in self.items if f"APP#{item['app_id']['S']}" == pk),
+                    None,
+                )
+
+            def _public_hosted_app(self, item):
+                return {
+                    "app_id": item["app_id"]["S"],
+                    "group_id": item["group_id"]["S"],
+                    "source_revision": int(item["source_revision"]["N"]),
+                    "shop_source_app_id": item.get("shop_source_app_id", {}).get("S"),
+                }
+
+            def _require_app_capacity(self, group_id):
+                raise AssertionError("must not create new app")
+
+        return FakeShopBackend()
+
+    def test_unlinked_same_content_reuses_without_updating_source(self):
+        backend = self._backend([self.existing])
+        result = backend.add_shop_app_to_group(
+            "subject", self.shop_id, "1", self.group_id
+        )
+        self.assertEqual(result["app_id"], self.existing_id)
+        self.assertEqual(result["source_revision"], 2)
+        self.assertEqual(result["shop_source_app_id"], self.shop_id)
+        self.assertEqual(backend.link_calls, 1)
+
+    def test_linked_edited_copy_reuses_without_reading_zip(self):
+        app = self._deepcopy(self.existing)
+        app["shop_source_app_id"] = self._string_attr(self.shop_id)
+        app["shop_source_version"] = self._number_attr(1)
+        app["source_sha256"] = self._string_attr("a" * 64)
+        backend = self._backend([app])
+        result = backend.add_shop_app_to_group(
+            "subject", self.shop_id, "1", self.group_id
+        )
+        self.assertEqual(result["app_id"], self.existing_id)
+        self.assertEqual(result["source_revision"], 2)
+        self.assertEqual(backend.link_calls, 0)
+        self.assertEqual(backend.read_zip_calls, 0)
+
+    def test_ambiguous_linked_copies_fail_without_mutation(self):
+        from errors import ApiProblem
+        app = self._deepcopy(self.existing)
+        app["shop_source_app_id"] = self._string_attr(self.shop_id)
+        app["shop_source_version"] = self._number_attr(1)
+        second = self._deepcopy(app)
+        second["app_id"] = self._string_attr("e" * 32)
+        backend = self._backend([app, second])
+        with self.assertRaises(ApiProblem) as caught:
+            backend.add_shop_app_to_group("subject", self.shop_id, "1", self.group_id)
+        self.assertEqual(caught.exception.error, "ambiguous_shop_copy")
+        self.assertEqual(backend.link_calls, 0)
+
+    def test_same_title_without_verified_identity_fails(self):
+        from errors import ApiProblem
+        app = self._deepcopy(self.existing)
+        app["source_sha256"] = self._string_attr("b" * 64)
+        backend = self._backend([app])
+        with self.assertRaises(ApiProblem) as caught:
+            backend.add_shop_app_to_group("subject", self.shop_id, "1", self.group_id)
+        self.assertEqual(caught.exception.error, "unverified_shop_copy_identity")
+        self.assertEqual(backend.link_calls, 0)
+
+
 if __name__ == "__main__":
     unittest.main()

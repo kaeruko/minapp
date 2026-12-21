@@ -14,7 +14,12 @@ from errors import ApiProblem
 from hosted_catalog_backend import _item_files, _optional_number, _optional_string
 from hosted_platform_backend import _now_iso, _number_attr
 from hosted_thumbnail import set_thumbnail, thumbnail_from_app
-from hosted_upload import create_uploaded_app
+from hosted_package_manifest import read_package_manifest
+from hosted_upload import (
+    _owned_upload_apps,
+    _optional_item_string,
+    create_uploaded_app,
+)
 from hosted_user_state_backend import HostedUserStateBackend
 from zip_upload_normalization import normalize_uploaded_zip
 
@@ -432,6 +437,26 @@ class HostedShopBackend(HostedUserStateBackend):
         self._require_active_membership(user.user_id, group_id)
         app = self._current_shop_app(app_id)
         self._assert_version(app, version)
+
+        # A linked copy is authoritative, even when its source has since been
+        # edited or renamed. Never overwrite a user's edits on shop re-add.
+        linked = [
+            item
+            for item in _owned_upload_apps(self, user.user_id, group_id)
+            if _optional_item_string(item, "shop_source_app_id") == app_id
+        ]
+        if len(linked) > 1:
+            raise ApiProblem(
+                409,
+                "ambiguous_shop_copy",
+                "同じショップ作品のコピーが複数あるため、自動選択できません。",
+            )
+        if linked:
+            linked_id = _item_string(linked[0], "app_id")
+            existing_meta = self._require_app_in_group(linked_id, group_id)
+            self._require_not_deleting(existing_meta)
+            return self._public_hosted_app(existing_meta)
+
         expected_files = _item_files(app, "published_files_json")
         zip_bytes, actual_files, _ = self._read_zip_object(
             bucket=self._published_bucket,
@@ -440,6 +465,83 @@ class HostedShopBackend(HostedUserStateBackend):
         )
         if actual_files != expected_files:
             raise RuntimeError("Shop ZIP manifest does not match published metadata")
+
+        # The legacy copy may not have shop provenance yet. Resolve its
+        # package/content identity without updating its source or thumbnail.
+        normalized_zip, _ = normalize_uploaded_zip(zip_bytes)
+        package = read_package_manifest(normalized_zip)
+        normalized_sha = hashlib.sha256(normalized_zip).hexdigest()
+        title = _item_string(app, "title")
+        candidates = _owned_upload_apps(self, user.user_id, group_id)
+        # Match only proven identity. A same-title app alone is not evidence
+        # that its source belongs to this shop listing.
+        package_matches = (
+            [
+                item
+                for item in candidates
+                if _optional_item_string(item, "package_id") == package.package_id
+            ]
+            if package is not None
+            else []
+        )
+        content_matches = [
+            item
+            for item in candidates
+            if _optional_item_string(item, "source_sha256") == normalized_sha
+        ]
+        matched_ids = {
+            _item_string(item, "app_id")
+            for item in [*package_matches, *content_matches]
+        }
+        if len(matched_ids) > 1:
+            raise ApiProblem(
+                409,
+                "ambiguous_shop_copy",
+                "同じショップ作品に一致するアプリが複数あるため、自動選択できません。",
+            )
+        existing = next(
+            (
+                item
+                for item in candidates
+                if _item_string(item, "app_id") in matched_ids
+            ),
+            None,
+        )
+        if existing is None and any(
+            _item_string(item, "title") == title for item in candidates
+        ):
+            raise ApiProblem(
+                409,
+                "unverified_shop_copy_identity",
+                "同じ名前のアプリがありますが、同一作品と確認できないため自動選択できません。",
+            )
+
+        if existing is not None:
+            existing_id = _item_string(existing, "app_id")
+            # Keep edited copies untouched and never link unrelated package IDs.
+            # Matching the package identity is enough to reuse a copy, even
+            # after its source was deliberately customized.
+            existing_meta = self._require_app_in_group(existing_id, group_id)
+            self._require_not_deleting(existing_meta)
+            provenance = _optional_item_string(existing, "shop_source_app_id")
+            if provenance is not None and provenance != app_id:
+                raise ApiProblem(
+                    409,
+                    "shop_copy_provenance_conflict",
+                    "既存アプリは別のショップ作品に紐づいているため、自動選択できません。",
+                )
+            if provenance is None:
+                self._link_shop_copy(
+                    group_id=group_id,
+                    target_app_id=existing_id,
+                    shop_app_id=app_id,
+                    shop_version=int(version),
+                )
+            refreshed = self._get_item(pk=f"APP#{existing_id}", sk="META")
+            if refreshed is None:
+                raise RuntimeError("Shop copy disappeared after provenance update")
+            return self._public_hosted_app(refreshed)
+
         created = create_uploaded_app(
             self,
             auth_subject,

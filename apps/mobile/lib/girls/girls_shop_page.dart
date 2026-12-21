@@ -373,23 +373,10 @@ class _GirlsShopDetailPageState extends State<GirlsShopDetailPage> {
     }
     if (linked.isNotEmpty) return linked.single;
 
-    final List<HostedGroupApp> legacy = editableUploads
-        .where((HostedGroupApp candidate) =>
-            candidate.shopSourceAppId == null &&
-            candidate.title == widget.app.title)
-        .toList(growable: false);
-    if (legacy.length > 1) {
-      throw StateError('同じ名前の旧形式アプリが複数あるため、自動移行できません。');
-    }
-    if (legacy.isEmpty) return null;
-    final HostedGroupApp synced = await widget.shopApi.syncThumbnailToGroupCopy(
-      accessToken: _session.accessToken,
-      app: widget.app,
-      groupId: group.groupId,
-      targetAppId: legacy.single.appId,
-    );
-    widget.onGroupAppsChanged?.call();
-    return synced;
+    // Unlinked copies are resolved by the server from stable package/content
+    // identity when the arrange button is pressed. A matching title alone
+    // must never select or modify an app.
+    return null;
   }
 
   Future<void> _loadInstallState() async {

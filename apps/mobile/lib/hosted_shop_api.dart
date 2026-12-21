@@ -247,11 +247,10 @@ class HostedShopApi {
     );
     final HostedGroupApp added = HostedGroupApp.fromJson(payload);
     if (added.groupId != groupId ||
-        added.title != app.title ||
         added.sourceKind != 'upload' ||
         !added.editable ||
         added.shopSourceAppId != app.appId ||
-        added.shopSourceVersion?.toString() != app.version) {
+        added.shopSourceVersion == null) {
       throw const FormatException(
         'Hosted shop add response does not match the requested editable group app.',
       );
