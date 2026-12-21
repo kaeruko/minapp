@@ -7,10 +7,17 @@ sealed class AuthResult {
 }
 
 class AuthenticatedSession extends AuthResult {
-  const AuthenticatedSession({required this.accessToken, required this.expiresIn});
+  const AuthenticatedSession({
+    required this.accessToken,
+    required this.expiresIn,
+    this.isAnonymous = false,
+    this.workspaceGroupId,
+  });
 
   final String accessToken;
   final int expiresIn;
+  final bool isAnonymous;
+  final String? workspaceGroupId;
 }
 
 class NewPasswordChallenge extends AuthResult {

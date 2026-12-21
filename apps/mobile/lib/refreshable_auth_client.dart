@@ -93,6 +93,23 @@ class RefreshableAuthClient {
     );
   }
 
+  Future<RefreshableAuthenticatedResult> startAnonymous({
+    required String installationId,
+    required String secret,
+    required bool resumeOnly,
+  }) async {
+    final RefreshableAuthResult result = _parseLogin(await _postJson(
+      '/hosted/account/anonymous',
+      <String, Object?>{
+        'installation_id': installationId, 'secret': secret, 'resume_only': resumeOnly,
+      },
+    ));
+    if (result is! RefreshableAuthenticatedResult || result.refreshToken == null) {
+      throw const FormatException('Anonymous onboarding requires a refresh token.');
+    }
+    return result;
+  }
+
   Future<Map<String, Object?>> _postJson(
     String path,
     Map<String, Object?> body,

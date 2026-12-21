@@ -16,7 +16,7 @@ from aws_backend import (
     _string_attr,
 )
 from errors import ApiProblem
-from hosted_backend import HostedAwsBackend
+from hosted_backend import HostedAwsBackend, require_registered
 
 RECOVERY_CODE_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"
 RECOVERY_CODE_LENGTH = 20
@@ -262,6 +262,7 @@ class HostedPlatformBackend(HostedAwsBackend):
 
     def rotate_recovery_code(self, auth_subject: str) -> dict[str, str]:
         user = self._user_by_auth_subject(auth_subject)
+        require_registered(user)
         return {"recovery_code": self._rotate_recovery_hash(user)}
 
     def email_status(self, auth_subject: str) -> dict[str, Any]:
@@ -405,6 +406,7 @@ class HostedPlatformBackend(HostedAwsBackend):
         self, auth_subject: str, group_id: str, new_owner_user_id: str
     ) -> dict[str, str]:
         owner = self._user_by_auth_subject(auth_subject)
+        require_registered(owner)
         group_item = self._require_owner_group(owner.user_id, group_id)
         if new_owner_user_id == owner.user_id:
             raise ApiProblem(409, "already_owner", "指定されたユーザーはすでにオーナーです。")
@@ -464,6 +466,7 @@ class HostedPlatformBackend(HostedAwsBackend):
 
     def delete_group(self, auth_subject: str, group_id: str) -> None:
         owner = self._user_by_auth_subject(auth_subject)
+        require_registered(owner)
         group_item = self._require_owner_group(owner.user_id, group_id)
         app_items = self._group_app_items(group_id)
         if app_items:

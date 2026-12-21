@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import 'girls/girls_persistent_app.dart';
 import 'girls/hosted_girls_api.dart';
@@ -11,7 +12,10 @@ Future<void> main() async {
 
   runApp(
     GirlsPersistentApp(
-      api: HostedGirlsApi(baseUri: hostedApiBaseUri),
+      api: HostedGirlsApi(
+        baseUri: hostedApiBaseUri,
+        anonymousStorage: const FlutterSecureStorage(),
+      ),
     ),
   );
 }

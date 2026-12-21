@@ -4,6 +4,7 @@ from typing import Any
 
 from aws_backend import _item_string, _string_attr
 from errors import ApiProblem
+from hosted_backend import require_registered
 from hosted_catalog_backend import _item_files, _optional_number, _optional_string
 from hosted_platform_backend import _now_iso
 from hosted_shop_backend import SHOP_VISIBILITIES, HostedShopBackend
@@ -22,6 +23,7 @@ class HostedShopManagedBackend(HostedShopBackend):
             raise ApiProblem(400, "invalid_shop_visibility", "visibility must be listed or unlisted.")
 
         user = self._user_by_auth_subject(auth_subject)
+        require_registered(user)
         app = self._app_meta(app_id)
         group_id = _item_string(app, "group_id")
         membership = self._require_active_membership(user.user_id, group_id)

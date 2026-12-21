@@ -17,6 +17,7 @@ class GirlsAppDetailContent extends StatelessWidget {
     required this.onPublish,
     required this.onDownload,
     required this.onDelete,
+    this.privateWorkspace = false,
     super.key,
   });
 
@@ -28,6 +29,7 @@ class GirlsAppDetailContent extends StatelessWidget {
   final VoidCallback? onPublish;
   final VoidCallback? onDownload;
   final VoidCallback onDelete;
+  final bool privateWorkspace;
 
   static String _date(DateTime? value) {
     if (value == null) return '—';
@@ -102,7 +104,24 @@ class GirlsAppDetailContent extends StatelessWidget {
             ),
         ])),
         const SizedBox(height: 12),
-        _card(Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        if (privateWorkspace)
+          _card(Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Text(published ? '自分用の保存版があります' : '自分用に保存すると、保存版で遊べます。'),
+            if (published) ...[
+              const SizedBox(height: 6),
+              const Text('端末の変更やアプリの削除前に、設定から登録するとデータを引き継げます。'),
+            ],
+            if ((!published || hasUpdate) && app.app.editable) ...[
+              const SizedBox(height: 10),
+              OutlinedButton.icon(
+                key: const Key('girls-app-save-private-version'),
+                onPressed: busy || app.sourceRevision == null ? null : onPublish,
+                icon: const Icon(Icons.save_outlined),
+                label: Text(published ? '変更を自分用に保存' : '自分用に保存'),
+              ),
+            ],
+          ]))
+        else _card(Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Row(children: [
             const Expanded(
                 child: Text('公開・非公開',

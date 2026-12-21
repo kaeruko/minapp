@@ -34,8 +34,8 @@ class GirlsGuestHomePage extends StatelessWidget {
     );
   }
 
-  Future<void> _launchBuiltin(BuildContext context, BuiltInApp app) async {
-    await Navigator.of(context).push<void>(
+  Future<void> _launchBuiltin(BuildContext context, BuiltInApp app) {
+    return Navigator.of(context).push<void>(
       MaterialPageRoute<void>(
         settings: GirlsPageRouteSettings(
           headerLaceBackgroundColor: app.topBackgroundColor,
@@ -46,12 +46,6 @@ class GirlsGuestHomePage extends StatelessWidget {
           assetPath: app.assetPath,
         ),
       ),
-    );
-    if (!context.mounted || app.id != 'minappchi') return;
-    await HostedGuestAccessScope.requireAuthentication(
-      context,
-      feature: '${_minappchiLabel}のアレンジ',
-      description: '登録・ログインすると、コピーを作って自分好みにアレンジできるよ。',
     );
   }
 

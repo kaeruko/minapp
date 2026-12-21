@@ -216,6 +216,41 @@ DELETE /hosted/runtime/{token}/state/{key}                 scoped runtime token
 
 Login continues to use the existing `POST /auth/login` endpoint on the same Hosted API Gateway. Hosted clients call `/hosted/me` rather than the dedicated-school `/me` endpoint after login.
 
+### Girls anonymous workspaces
+
+Girls adds `POST /hosted/account/anonymous` and the JWT-protected
+`POST /hosted/account/register` to its existing Hosted API. Anonymous startup
+uses server-provisioned users in the existing Cognito user pool and the same
+JWT authorizer. The native app keeps credentials in Secure Storage. A retry
+uses the original installation ID and verifies its independent secret with
+Cognito. Restore of an existing identity cannot provision a replacement.
+`GET /hosted/groups?include_personal_workspace=true` lets the Girls app select
+the personal workspace while preserving the default group response contract.
+
+The personal workspace is a private group. Anonymous users can save a playable
+version of a draft there. Membership gates access to that version and its
+persistent Runtime state. Anonymous accounts cannot list apps in the public
+Shop, publish Authoring releases, or invite members into their workspace.
+Formal registration creates a registered Cognito sign-in and atomically changes
+the Hosted identity mapping for the existing user ID. App ownership, group
+membership, source objects, and Runtime keys stay in place. Signing in to an
+existing account keeps the separate anonymous session on the device.
+
+Initial provisioning and reauthentication are subject to the existing
+DynamoDB abuse guard. The anonymous endpoint permits up to 8 requests per IP
+in 15 minutes, 30 per IP per day, 8 per installation in 15 minutes, and 1,000 per
+Girls tenant per day. Normal token refresh uses the existing Cognito path.
+There is no automatic expiry or deletion of anonymous workspaces.
+
+Cognito charges for monthly active Cognito users, including anonymous users.
+A conversion can count as two Cognito identities in the same month. The
+existing API Gateway, Lambda, DynamoDB, and S3 usage also grows with traffic
+and saved data. [Amazon Cognito pricing](https://aws.amazon.com/cognito/pricing/)
+
+Verify the Girls account, region, and API endpoint before deployment. Apply and
+verify the new Girls API routes before installing a Girls build that provisions
+anonymous users at startup.
+
 ## Demo performance mode
 
 For a live demonstration, MinApp can temporarily trade AWS cost for lower latency without changing the normal production defaults.

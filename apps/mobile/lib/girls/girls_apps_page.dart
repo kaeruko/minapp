@@ -15,6 +15,7 @@ import 'girls_app_detail_content.dart';
 import 'girls_app_test_actions.dart';
 import 'girls_builtin_install_api.dart';
 import 'girls_footer_nav.dart';
+import 'girls_registration.dart';
 import 'girls_shop_api.dart';
 import 'girls_scaffold.dart';
 import 'hosted_girls_api.dart';
@@ -592,6 +593,11 @@ class _GirlsAppDetailPageState extends State<GirlsAppDetailPage> {
     final ManagedGirlsAppDetail? detail = _detail;
     final int? revision = detail?.summary.sourceRevision;
     if (detail == null || revision == null) return;
+    if (widget.session.isAnonymous &&
+        detail.summary.app.groupId != widget.session.workspaceGroupId) {
+      await requireGirlsRegistration(context, '作品の公開');
+      return;
+    }
     setState(() {
       _busy = true;
       _error = null;
@@ -689,6 +695,10 @@ class _GirlsAppDetailPageState extends State<GirlsAppDetailPage> {
   }
 
   Future<void> _setShopListed(bool listed) async {
+    if (widget.session.isAnonymous) {
+      await requireGirlsRegistration(context, 'ショップ掲載');
+      return;
+    }
     final ManagedGirlsAppDetail? detail = _detail;
     if (detail == null || !detail.summary.app.isPublished) {
       setState(() => _shopError = 'ショップ掲載には先にアプリを公開してください。');
@@ -863,6 +873,8 @@ class _GirlsAppDetailPageState extends State<GirlsAppDetailPage> {
             if (detail != null) ...[
               GirlsAppDetailContent(
                 detail: detail,
+                privateWorkspace: widget.session.isAnonymous &&
+                    detail.summary.app.groupId == widget.session.workspaceGroupId,
                 authorLabel: _authorLabel ?? '確認中…',
                 busy: _busy,
                 onVisibilityChanged: detail.summary.app.isPublished ||

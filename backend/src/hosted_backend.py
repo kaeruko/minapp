@@ -43,6 +43,13 @@ def _number_attr(value: int) -> dict[str, str]:
     return {"N": str(value)}
 
 
+def require_registered(user: _User) -> None:
+    if user.is_anonymous:
+        raise ApiProblem(
+            403, "registration_required", "この操作にはアカウント登録が必要です。Girlsの設定から登録できます。",
+        )
+
+
 def _item_number(item: dict[str, Any], key: str) -> int:
     raw = item.get(key)
     if not isinstance(raw, dict):
@@ -146,13 +153,25 @@ class HostedAwsBackend(AwsBackend):
             raise RuntimeError("Community space must not have membership rows")
         return [self._community_group(), *private_groups]
 
+    def list_groups_with_personal_workspace(self, auth_subject: str) -> list[dict[str, Any]]:
+        user = self._user_by_auth_subject(auth_subject)
+        groups = self._list_groups_for_user(user.user_id)
+        for group in groups:
+            if group["group_id"] == user.user_id and group["role"] == "owner":
+                group["personal_workspace"] = True
+        return groups
+
     def _user_from_item(self, item: dict[str, Any]) -> _User:
+        anonymous = item.get("is_anonymous", {"BOOL": False}).get("BOOL")
+        if not isinstance(anonymous, bool):
+            raise RuntimeError("Hosted user has invalid anonymous status")
         user = _User(
             user_id=_item_string(item, "user_id"),
             auth_subject=_item_string(item, "auth_subject"),
             login_id=_item_string(item, "login_id"),
             role=_item_string(item, "role"),
             status=_item_string(item, "status"),
+            is_anonymous=anonymous,
         )
         if user.status != "active":
             raise ApiProblem(403, "account_inactive", "このアカウントは利用できません。")
@@ -216,6 +235,7 @@ class HostedAwsBackend(AwsBackend):
 
     def create_group(self, auth_subject: str, name: str) -> dict[str, Any]:
         owner = self._user_by_auth_subject(auth_subject)
+        require_registered(owner)
         self._require_role(owner, "user")
 
         memberships = self._membership_items_for_user(owner.user_id)
@@ -307,6 +327,7 @@ class HostedAwsBackend(AwsBackend):
 
     def create_invite(self, auth_subject: str, group_id: str) -> dict[str, Any]:
         user = self._user_by_auth_subject(auth_subject)
+        require_registered(user)
         if group_id == HOSTED_COMMUNITY_GROUP_ID:
             raise ApiProblem(
                 400,
@@ -388,6 +409,7 @@ class HostedAwsBackend(AwsBackend):
 
     def join_group(self, auth_subject: str, invite_code: str) -> dict[str, Any]:
         user = self._user_by_auth_subject(auth_subject)
+        require_registered(user)
         self._require_role(user, "user")
 
         normalized = _normalize_invite_code(invite_code)
@@ -518,6 +540,10 @@ class HostedAwsBackend(AwsBackend):
 
     def _require_active_membership(self, user_id: str, group_id: str) -> dict[str, Any]:
         if group_id == HOSTED_COMMUNITY_GROUP_ID:
+            if HOSTED_EDITION_ID == "girls":
+                profile = self._get_item(pk=f"USER#{user_id}", sk="PROFILE")
+                if profile is not None and "is_anonymous" in profile:
+                    require_registered(self._user_from_item(profile))
             return self._community_membership(user_id)
         item = self._get_item(pk=f"GROUP#{group_id}", sk=f"MEMBER#{user_id}")
         if item is None or _item_string(item, "status") != "active":

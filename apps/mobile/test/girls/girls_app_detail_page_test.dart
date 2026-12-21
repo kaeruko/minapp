@@ -68,7 +68,7 @@ Object fallbackResponse(Uri url) {
 }
 
 Future<void> showPage(WidgetTester tester, MockClient client,
-    {double width = 390, double scale = 1}) async {
+    {double width = 390, double scale = 1, bool anonymous = false}) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = Size(width, 844);
   addTearDown(tester.view.resetDevicePixelRatio);
@@ -83,8 +83,10 @@ Future<void> showPage(WidgetTester tester, MockClient client,
     home: GirlsAppDetailPage(
       api: HostedGirlsApi(
           baseUri: Uri.parse('https://example.com'), client: client),
-      session: const AuthenticatedSession(
-          accessToken: 'test-token', expiresIn: 3600),
+      session: AuthenticatedSession(
+        accessToken: 'test-token', expiresIn: 3600, isAnonymous: anonymous,
+        workspaceGroupId: anonymous ? groupId : null,
+      ),
       appId: appId,
     ),
   ));
@@ -186,6 +188,41 @@ void main() {
     expect(find.text('新しいZIPで更新'), findsOneWidget);
     expect(find.byKey(const Key('girls-app-shop-listing')), findsOneWidget);
     expect(find.text('ショップに掲載'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('anonymous private workspace saves and opens a playable version', (tester) async {
+    int? version;
+    final List<String> writes = <String>[];
+    await showPage(tester, MockClient((request) async {
+      if (request.method == 'POST') {
+        writes.add(request.url.path);
+        if (request.url.path.endsWith('/publish')) {
+          expect(jsonDecode(request.body), {'revision': 1});
+          version = 1;
+          return jsonResponse({'published_version': 1, 'source_revision': 1});
+        }
+        if (request.url.path.endsWith('/published-session')) {
+          return jsonResponse({'error': 'test_play', 'message': 'test response'}, 409);
+        }
+        fail('Unexpected request: ${request.url.path}');
+      }
+      return jsonResponse(request.url.path == '/hosted/my/apps/$appId'
+          ? fixture(version: version) : fallbackResponse(request.url));
+    }), anonymous: true);
+
+    expect(find.byKey(const Key('girls-app-visibility')), findsNothing);
+    await tester.tap(find.byKey(const Key('girls-app-save-private-version')));
+    await tester.pumpAndSettle();
+    final Finder play = find.text('自分用の保存版で遊ぶ');
+    await tester.ensureVisible(play);
+    await tester.tap(play);
+    await tester.pumpAndSettle();
+    expect(writes, <String>[
+      '/hosted/groups/$groupId/apps/$appId/publish',
+      '/hosted/groups/$groupId/apps/$appId/published-session',
+    ]);
+    expect(find.text('登録・ログインへ'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 

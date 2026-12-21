@@ -10,6 +10,7 @@ from typing import Any
 from app_zip import MAX_ZIP_BYTES, safe_zip_paths as _safe_zip_paths
 from aws_backend import _aws_error_code, _item_string, _string_attr
 from errors import ApiProblem
+from hosted_backend import require_registered
 from hosted_authoring_app_source import resolve_authoring_app_source
 from hosted_authoring_backend import (
     MAX_AUTHORING_ASSET_BYTES,
@@ -77,7 +78,8 @@ class HostedAuthoringPublishBackend(HostedAuthoringBackend):
         expected_revision: int,
     ) -> dict[str, Any]:
         expected_revision = _validate_expected_revision(expected_revision)
-        _, current = self._owned_content(auth_subject, content_id)
+        user, current = self._owned_content(auth_subject, content_id)
+        require_registered(user)
         self._require_expected_revision(current, expected_revision)
 
         previous_version = _optional_number(current, "published_version") or 0

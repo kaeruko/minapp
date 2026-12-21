@@ -18,6 +18,12 @@ class LimitRule:
 
 
 _LIMITS: dict[str, tuple[LimitRule, ...]] = {
+    "anonymous_start": (
+        LimitRule("ip", 8, 15 * 60),
+        LimitRule("ip", 30, 24 * 60 * 60),
+        LimitRule("login_id", 8, 15 * 60),
+        LimitRule("tenant", 1000, 24 * 60 * 60),
+    ),
     "register": (
         LimitRule("ip", 8, 15 * 60),
         LimitRule("login_id", 3, 15 * 60),
@@ -113,6 +119,8 @@ class AbuseGuard:
         for rule in rules:
             if rule.subject == "ip":
                 subject_value = canonical_ip
+            elif rule.subject == "tenant":
+                subject_value = "all"
             elif rule.subject == "login_id":
                 if not isinstance(login_id, str) or not login_id:
                     raise ValueError(f"login_id is required for abuse-control action {action}")

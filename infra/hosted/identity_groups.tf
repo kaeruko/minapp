@@ -1,5 +1,5 @@
 locals {
-  hosted_public_routes = toset([
+  hosted_public_routes = toset(concat([
     "GET /hosted/health",
     "GET /hosted/legal",
     "GET /hosted/builtins",
@@ -16,9 +16,9 @@ locals {
     "GET /shop/apps",
     "GET /shop/apps/{app_id}/thumbnail",
     "GET /shop/apps/{app_id}/preview/{version}/{proxy+}",
-  ])
+  ], var.edition == "girls" ? ["POST /hosted/account/anonymous"] : []))
 
-  hosted_protected_routes = toset([
+  hosted_protected_routes = toset(concat([
     "GET /hosted/me",
     "GET /hosted/me/display-name",
     "PATCH /hosted/me/display-name",
@@ -55,7 +55,7 @@ locals {
     "POST /shop/apps/{app_id}/sync-thumbnail",
     "POST /shop/apps/{app_id}/reports",
     "PUT /apps/{app_id}/shop-visibility",
-  ])
+  ], var.edition == "girls" ? ["POST /hosted/account/register"] : []))
 }
 
 # Keep the existing API Gateway route IDs when moving the public shop catalog

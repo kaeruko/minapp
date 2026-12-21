@@ -19,7 +19,7 @@ from app_zip import (
 )
 from aws_backend import _aws_error_code, _item_string, _required_env, _string_attr
 from errors import ApiProblem
-from hosted_backend import HOSTED_COMMUNITY_GROUP_ID
+from hosted_backend import HOSTED_COMMUNITY_GROUP_ID, HOSTED_EDITION_ID, require_registered
 from hosted_platform_backend import (
     HostedPlatformBackend,
     MAX_RUNTIME_VALUE_BYTES,
@@ -590,9 +590,17 @@ class HostedCatalogBackend(HostedPlatformBackend):
     ) -> dict[str, Any]:
         if not isinstance(expected_revision, int) or isinstance(expected_revision, bool) or expected_revision < 1:
             raise ApiProblem(400, "invalid_source_revision", "source revision must be a positive integer.")
-        _, app = self._require_app_management_access(
+        user, app = self._require_app_management_access(
             auth_subject, group_id, app_id, editable=True
         )
+        if user.is_anonymous:
+            # A private saved version uses the normal Runtime table but cannot
+            # be reached without membership or listed by an anonymous user.
+            if HOSTED_EDITION_ID != "girls" or group_id != user.user_id:
+                require_registered(user)
+            group = self._require_owner_group(user.user_id, group_id)
+            if _item_string(group, "visibility") != "private":
+                require_registered(user)
         current_revision = self._source_revision(app)
         if current_revision != expected_revision:
             raise ApiProblem(409, "source_revision_stale", "Source revision is stale; fetch the latest source first.")

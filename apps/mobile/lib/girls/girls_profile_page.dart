@@ -268,16 +268,16 @@ class _GirlsProfilePageState extends State<GirlsProfilePage> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: <Widget>[
-                              const Text(
-                                'ログイン用ユーザー名',
-                                style: TextStyle(
+                              Text(
+                                widget.session.isAnonymous ? '利用状態' : 'ログイン用ユーザー名',
+                                style: const TextStyle(
                                   color: Color(0xFF8C7893),
                                   fontSize: 11,
                                   fontWeight: FontWeight.w700,
                                 ),
                               ),
                               Text(
-                                _loginId ?? '—',
+                                widget.session.isAnonymous ? '未登録' : _loginId ?? '—',
                                 style: const TextStyle(
                                   color: _ink,
                                   fontWeight: FontWeight.w900,

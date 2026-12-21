@@ -336,7 +336,6 @@ class _GirlsShopDetailPageState extends State<GirlsShopDetailPage> {
   }
 
   late final HostedAppManagementApi _managementApi;
-  HostedGroupApp? _installedCopy;
   bool _checkingInstallState = true;
   bool _installStateResolved = false;
   bool _busy = false;
@@ -345,7 +344,10 @@ class _GirlsShopDetailPageState extends State<GirlsShopDetailPage> {
   @override
   void initState() {
     super.initState();
-    _managementApi = HostedAppManagementApi(baseUri: widget.api.baseUri);
+    _managementApi = HostedAppManagementApi(
+      baseUri: widget.api.baseUri,
+      client: widget.api.httpClient,
+    );
     _loadInstallState();
   }
 
@@ -398,13 +400,10 @@ class _GirlsShopDetailPageState extends State<GirlsShopDetailPage> {
       return;
     }
     try {
-      final HostedGroupApp? installed = await _findInstalledCopy(group);
+      await _findInstalledCopy(group);
 
       if (!mounted) return;
-      setState(() {
-        _installedCopy = installed;
-        _installStateResolved = true;
-      });
+      setState(() => _installStateResolved = true);
     } catch (error) {
       if (mounted) setState(() => _error = girlsMessageFor(error));
     } finally {
@@ -519,7 +518,6 @@ class _GirlsShopDetailPageState extends State<GirlsShopDetailPage> {
           widget.onGroupAppsChanged?.call();
         }
         if (!mounted) return;
-        setState(() => _installedCopy = copy);
         await _openArrangement(copy);
       });
 
@@ -646,11 +644,7 @@ class _GirlsShopDetailPageState extends State<GirlsShopDetailPage> {
             ),
           const SizedBox(height: 10),
           OutlinedButton.icon(
-            onPressed: guest
-                ? () => HostedGuestAccessScope.requireAuthentication(
-                      context, feature: '自分好みにアレンジ',
-                    )
-                : _busy ||
+            onPressed: guest || _busy ||
                     _checkingInstallState ||
                     !_installStateResolved ||
                     widget.currentGroup == null
@@ -663,7 +657,7 @@ class _GirlsShopDetailPageState extends State<GirlsShopDetailPage> {
             ),
             label: Text(
               guest
-                  ? 'アレンジするには登録・ログイン'
+                  ? 'アレンジの準備ができていません'
                   : widget.currentGroup == null
                   ? 'アレンジするグループを選んでね'
                   : _checkingInstallState

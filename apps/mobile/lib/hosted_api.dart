@@ -205,12 +205,14 @@ class HostedGroup {
     required this.name,
     required this.role,
     required this.status,
+    this.isPersonalWorkspace = false,
   });
 
   final String groupId;
   final String name;
   final String role;
   final String status;
+  final bool isPersonalWorkspace;
 
   bool get isOwner => role == 'owner';
 
@@ -218,7 +220,7 @@ class HostedGroup {
     _requireAllowedFields(
       json,
       required: const <String>{'group_id', 'name', 'role', 'status'},
-      optional: const <String>{'visibility'},
+      optional: const <String>{'visibility', 'personal_workspace'},
       context: 'Hosted group',
     );
     final String role = _requiredString(json, 'role');
@@ -231,11 +233,16 @@ class HostedGroup {
         'Hosted group returned unsupported status: $status.',
       );
     }
+    final Object? personal = json['personal_workspace'];
+    if (json.containsKey('personal_workspace') && (personal != true || role != 'owner')) {
+      throw const FormatException('Hosted group has an invalid personal workspace marker.');
+    }
     return HostedGroup(
       groupId: _requireHexId(json, 'group_id'),
       name: _requiredString(json, 'name'),
       role: role,
       status: status,
+      isPersonalWorkspace: personal == true,
     );
   }
 }
@@ -611,11 +618,28 @@ class HostedApi implements HostedPlatformApi {
     required String loginId,
     required String password,
     required HostedLegalBundle legal,
+  }) => _register(loginId: loginId, password: password, legal: legal);
+
+  Future<HostedRegistrationResult> registerAnonymous({
+    required String accessToken,
+    required String loginId,
+    required String password,
+    required HostedLegalBundle legal,
+  }) => _register(
+    accessToken: accessToken, loginId: loginId, password: password, legal: legal,
+  );
+
+  Future<HostedRegistrationResult> _register({
+    String? accessToken,
+    required String loginId,
+    required String password,
+    required HostedLegalBundle legal,
   }) async {
     return HostedRegistrationResult.fromJson(
       await _jsonRequest(
         method: 'POST',
-        path: '/hosted/register',
+        path: accessToken == null ? '/hosted/register' : '/hosted/account/register',
+        accessToken: accessToken,
         body: <String, Object?>{
           'login_id': loginId,
           'password': password,
@@ -685,10 +709,16 @@ class HostedApi implements HostedPlatformApi {
   }
 
   @override
-  Future<List<HostedGroup>> listGroups(String accessToken) async {
+  Future<List<HostedGroup>> listGroups(String accessToken) =>
+      _listGroups(accessToken, '/hosted/groups');
+
+  Future<List<HostedGroup>> listGroupsWithPersonalWorkspace(String accessToken) =>
+      _listGroups(accessToken, '/hosted/groups?include_personal_workspace=true');
+
+  Future<List<HostedGroup>> _listGroups(String accessToken, String path) async {
     final Map<String, Object?> payload = await _jsonRequest(
       method: 'GET',
-      path: '/hosted/groups',
+      path: path,
       accessToken: accessToken,
     );
     return _objectList(payload, 'groups', HostedGroup.fromJson);

@@ -240,6 +240,15 @@ class FakeDynamoDb:
                     item.get("published_version") != values[":previous_version"]
                 ):
                     raise FakeAwsError("TransactionCanceledException")
+                for name, value in (
+                    ("auth_subject", ":old_subject"),
+                    ("is_anonymous", ":anonymous"),
+                    ("#status", ":active"),
+                ):
+                    if f"{name} = {value}" in condition:
+                        field = request.get("ExpressionAttributeNames", {}).get(name, name)
+                        if item.get(field) != values[value]:
+                            raise FakeAwsError("TransactionCanceledException")
             else:
                 raise AssertionError(operation)
 
@@ -264,6 +273,7 @@ class FakeDynamoDb:
                 assignments = set_part.removeprefix("SET ").split(", ")
                 for assignment in assignments:
                     field, value_name = assignment.split(" = ", 1)
+                    field = request.get("ExpressionAttributeNames", {}).get(field, field)
                     replacement[field] = values[value_name]
                 if separator:
                     for field in remove_part.split(", "):

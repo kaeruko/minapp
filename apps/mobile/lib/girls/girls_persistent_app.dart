@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../api.dart';
+import '../hosted_guest_access.dart';
 import '../hosted_session_gate.dart';
 import 'girls_app.dart';
 import 'girls_errors.dart';
@@ -19,21 +21,30 @@ class GirlsPersistentApp extends StatelessWidget {
   final GlobalKey<ScaffoldMessengerState> _scaffoldMessengerKey =
       GlobalKey<ScaffoldMessengerState>();
 
+  Future<void> _openAuthentication(
+    BuildContext context, {
+    AuthenticatedSession? anonymous,
+    bool register = false,
+  }) {
+    return Navigator.of(context, rootNavigator: true).push<void>(
+      MaterialPageRoute<void>(
+        builder: (BuildContext authContext) => GirlsAuthPage(
+          api: api,
+          canCancel: true,
+          anonymousSession: anonymous,
+          startInRegistration: register,
+          onAuthenticated: (_) => Navigator.of(authContext).pop(),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return HostedSessionGate(
       api: api,
-      authenticationLauncher: (BuildContext context) {
-        return Navigator.of(context).push<void>(
-          MaterialPageRoute<void>(
-            builder: (BuildContext context) => GirlsAuthPage(
-              api: api,
-              canCancel: true,
-              onAuthenticated: (_) {},
-            ),
-          ),
-        );
-      },
+      authenticationLauncher: _openAuthentication,
+      restoreAfterLogout: api.supportsAnonymous,
       restoringBuilder: (_) => _authenticatedMaterialApp(
         home: const _RestoreProgressPage(),
       ),
@@ -47,15 +58,21 @@ class GirlsPersistentApp extends StatelessWidget {
           onForgetSavedLogin: () {
             forgetSavedLogin();
           },
+          preserveCredentials: api.supportsAnonymous,
+          onLogin: _openAuthentication,
         ),
       ),
       guestBuilder: (_) => _authenticatedMaterialApp(
         home: GirlsGuestHomePage(api: api),
       ),
-      signedInBuilder: (_, session, logout) => _authenticatedMaterialApp(
-        home: GirlsHomeShopShell(
+      signedInBuilder: (_, session, logout) {
+        final Widget shell = GirlsHomeShopShell(
+          key: ObjectKey(session),
           api: api,
           session: session,
+          onExistingLogin: session.isAnonymous
+              ? (BuildContext context) => _openAuthentication(context, anonymous: session)
+              : null,
           onLogout: () async {
             try {
               await logout();
@@ -69,8 +86,17 @@ class GirlsPersistentApp extends StatelessWidget {
               );
             }
           },
-        ),
-      ),
+        );
+        return _authenticatedMaterialApp(
+          home: session.isAnonymous
+              ? HostedGuestAccessScope(
+                  onAuthenticationRequested: (BuildContext context) =>
+                      _openAuthentication(context, anonymous: session, register: true),
+                  child: shell,
+                )
+              : shell,
+        );
+      },
     );
   }
 
@@ -135,11 +161,15 @@ class _RestoreErrorPage extends StatelessWidget {
     required this.message,
     required this.onRetry,
     required this.onForgetSavedLogin,
+    required this.preserveCredentials,
+    required this.onLogin,
   });
 
   final String message;
   final VoidCallback onRetry;
   final VoidCallback onForgetSavedLogin;
+  final bool preserveCredentials;
+  final HostedAuthenticationLauncher onLogin;
 
   @override
   Widget build(BuildContext context) {
@@ -181,10 +211,16 @@ class _RestoreErrorPage extends StatelessWidget {
                     label: const Text('もう一度'),
                   ),
                   const SizedBox(height: 8),
-                  TextButton(
-                    onPressed: onForgetSavedLogin,
-                    child: const Text('保存したログイン情報を消してログインし直す'),
-                  ),
+                  if (preserveCredentials)
+                    TextButton(
+                      onPressed: () => onLogin(context),
+                      child: const Text('登録済みのIDでログイン'),
+                    )
+                  else
+                    TextButton(
+                      onPressed: onForgetSavedLogin,
+                      child: const Text('保存したログイン情報を消してログインし直す'),
+                    ),
                 ],
               ),
             ),

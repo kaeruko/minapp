@@ -121,7 +121,7 @@ class _GirlsAppTestActionsState extends State<GirlsAppTestActions> {
         groupId: app.app.groupId,
         appId: app.app.appId,
       ),
-      titleSuffix: '公開版テスト',
+      titleSuffix: widget.session.isAnonymous ? '自分用の保存版' : '公開版テスト',
     );
   }
 
@@ -250,7 +250,7 @@ class _GirlsAppTestActionsState extends State<GirlsAppTestActions> {
               ? null
               : _tryPublished,
           icon: const Icon(Icons.play_circle_outline_rounded),
-          label: const Text('公開中のアプリを試す'),
+          label: Text(widget.session.isAnonymous ? '自分用の保存版で遊ぶ' : '公開中のアプリを試す'),
         ),
         const SizedBox(height: 8),
         OutlinedButton.icon(
@@ -301,6 +301,15 @@ class _GirlsAppTestActionsState extends State<GirlsAppTestActions> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (widget.session.isAnonymous && app.app.isPublished) ...[
+          FilledButton.icon(
+            key: const Key('girls-app-try-published'),
+            onPressed: disabled ? null : _tryPublished,
+            icon: const Icon(Icons.play_circle_outline_rounded),
+            label: const Text('自分用の保存版で遊ぶ'),
+          ),
+          const SizedBox(height: 8),
+        ],
         FilledButton.icon(
           key: const Key('girls-app-preview-latest'),
           onPressed: disabled || app.sourceRevision == null

@@ -65,6 +65,7 @@ class _User:
     login_id: str
     role: str
     status: str
+    is_anonymous: bool = False
 
 
 class AwsBackend:

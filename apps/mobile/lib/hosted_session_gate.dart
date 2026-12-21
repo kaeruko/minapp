@@ -28,6 +28,7 @@ class HostedSessionGate extends StatefulWidget {
     required this.restoreErrorBuilder,
     required this.guestBuilder,
     required this.signedInBuilder,
+    this.restoreAfterLogout = false,
     super.key,
   });
 
@@ -37,6 +38,7 @@ class HostedSessionGate extends StatefulWidget {
   final HostedRestoreErrorBuilder restoreErrorBuilder;
   final WidgetBuilder guestBuilder;
   final HostedSignedInBuilder signedInBuilder;
+  final bool restoreAfterLogout;
 
   @override
   State<HostedSessionGate> createState() => _HostedSessionGateState();
@@ -47,6 +49,7 @@ class _HostedSessionGateState extends State<HostedSessionGate> {
   AuthenticatedSession? _session;
   bool _restoring = true;
   Object? _restoreError;
+  int _restoreGeneration = 0;
 
   @override
   void initState() {
@@ -54,6 +57,7 @@ class _HostedSessionGateState extends State<HostedSessionGate> {
     _authenticatedSubscription = widget.api.authenticatedSessions.listen(
       (AuthenticatedSession session) {
         if (!mounted) return;
+        _restoreGeneration += 1;
         setState(() {
           _session = session;
           _restoring = false;
@@ -81,19 +85,20 @@ class _HostedSessionGateState extends State<HostedSessionGate> {
   }
 
   Future<void> _restore() async {
+    final int generation = ++_restoreGeneration;
     setState(() {
       _restoring = true;
       _restoreError = null;
     });
     try {
       final AuthenticatedSession? session = await widget.api.restoreSession();
-      if (!mounted) return;
+      if (!mounted || generation != _restoreGeneration) return;
       setState(() {
         _session = session;
         _restoring = false;
       });
     } catch (error) {
-      if (!mounted) return;
+      if (!mounted || generation != _restoreGeneration) return;
       setState(() {
         _restoreError = error;
         _restoring = false;
@@ -104,6 +109,10 @@ class _HostedSessionGateState extends State<HostedSessionGate> {
   Future<void> _logout() async {
     await widget.api.logout();
     if (!mounted) return;
+    if (widget.restoreAfterLogout) {
+      await _restore();
+      return;
+    }
     setState(() {
       _session = null;
       _restoreError = null;

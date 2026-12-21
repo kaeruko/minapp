@@ -732,6 +732,7 @@ class _GirlsAppsPageState extends State<GirlsAppsPage> {
                   padding: const EdgeInsets.only(bottom: 10),
                   child: _AppCard(
                     app: app,
+                    privateWorkspace: widget.session.isAnonymous,
                     thumbnailUri: widget.api.baseUri.resolve(
                       '/hosted/my/apps/${app.app.appId}/thumbnail',
                     ),
@@ -913,6 +914,7 @@ class _MakerCard extends StatelessWidget {
 class _AppCard extends StatelessWidget {
   const _AppCard({
     required this.app,
+    required this.privateWorkspace,
     required this.thumbnailUri,
     required this.accessToken,
     required this.onTap,
@@ -920,6 +922,7 @@ class _AppCard extends StatelessWidget {
   });
 
   final ManagedGirlsApp app;
+  final bool privateWorkspace;
   final Uri thumbnailUri;
   final String accessToken;
   final VoidCallback? onTap;
@@ -952,7 +955,9 @@ class _AppCard extends StatelessWidget {
         ),
         title: Text(app.app.title,
             style: const TextStyle(color: _ink, fontWeight: FontWeight.w800)),
-        subtitle: Text(app.isHidden ? '非公開' : '公開中'),
+        subtitle: Text(privateWorkspace
+            ? app.app.isPublished ? '自分用に保存済み' : '編集中'
+            : app.isHidden ? '非公開' : '公開中'),
         trailing: Row(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
@@ -961,7 +966,7 @@ class _AppCard extends StatelessWidget {
                 key: ValueKey<String>(
                   'girls-app-play-published-${app.app.appId}',
                 ),
-                tooltip: '公開版で遊ぶ',
+                tooltip: privateWorkspace ? '自分用の保存版で遊ぶ' : '公開版で遊ぶ',
                 onPressed: onPlayPublished,
                 icon: const Text('▶️', style: TextStyle(fontSize: 21)),
               ),

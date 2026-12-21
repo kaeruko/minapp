@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../api.dart';
+import '../hosted_guest_access.dart';
 import 'girls_account_deletion_page.dart';
 import 'girls_apps_hub_page.dart';
 import 'girls_apps_cache.dart';
@@ -10,6 +11,7 @@ import 'girls_groups_dashboard_page.dart';
 import 'girls_home_page.dart';
 import 'girls_community.dart';
 import 'girls_profile_page.dart';
+import 'girls_registration.dart';
 import 'girls_scaffold.dart';
 import 'girls_shop_page.dart';
 import 'hosted_girls_api.dart';
@@ -20,7 +22,7 @@ const Color _pink = Color(0xFFE79AAF);
 const String _profileAsset = 'assets/girls/cutouts/profile.png';
 const String _settingsAsset = 'assets/girls/cutouts/settings.png';
 
-enum _AccountAction { email, refresh, deleteAccount, logout }
+enum _AccountAction { register, existingLogin, email, refresh, deleteAccount, logout }
 
 /// One authenticated Girls chrome around the nested in-app navigator.
 ///
@@ -34,12 +36,14 @@ class GirlsHomeShopShell extends StatefulWidget {
     required this.api,
     required this.session,
     required this.onLogout,
+    this.onExistingLogin,
     super.key,
   });
 
   final HostedGirlsApi api;
   final AuthenticatedSession session;
   final VoidCallback onLogout;
+  final HostedAuthenticationLauncher? onExistingLogin;
 
   @override
   State<GirlsHomeShopShell> createState() => _GirlsHomeShopShellState();
@@ -78,7 +82,9 @@ class _GirlsHomeShopShellState extends State<GirlsHomeShopShell> {
       final List<HostedGroup> groups = await widget.api.listGroups(
         widget.session.accessToken,
       );
-      final HostedGroup currentGroup = requireGirlsCommunityGroup(groups);
+      final HostedGroup currentGroup = requireGirlsWorkspace(
+        groups, anonymous: widget.session.isAnonymous,
+      );
 
       if (!mounted) return;
       setState(() {
@@ -95,8 +101,9 @@ class _GirlsHomeShopShellState extends State<GirlsHomeShopShell> {
   }
 
   void _setCurrentGroup(HostedGroup? group) {
-    if (group == null || !isGirlsCommunityGroup(group)) {
-      throw StateError('Girls root can only select the community space.');
+    if (group == null || (!group.isPersonalWorkspace &&
+        (widget.session.isAnonymous || !isGirlsCommunityGroup(group)))) {
+      throw StateError('Girls root can only select its default workspace.');
     }
     if (_currentGroup?.groupId == group.groupId) return;
     setState(() => _currentGroup = group);
@@ -191,6 +198,10 @@ class _GirlsHomeShopShellState extends State<GirlsHomeShopShell> {
   }
 
   void _selectTab(GirlsFooterTab tab) {
+    if (tab == GirlsFooterTab.groups && widget.session.isAnonymous) {
+      requireGirlsRegistration(context, 'グループの利用');
+      return;
+    }
     final NavigatorState? navigator = _navigatorKey.currentState;
     if (navigator == null) return;
 
@@ -235,7 +246,7 @@ class _GirlsHomeShopShellState extends State<GirlsHomeShopShell> {
       backgroundColor: const Color(0xFFFFFBF7),
       showDragHandle: true,
       builder: (BuildContext sheetContext) => SafeArea(
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(18, 4, 18, 18),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -249,6 +260,21 @@ class _GirlsHomeShopShellState extends State<GirlsHomeShopShell> {
                 ),
               ),
               const SizedBox(height: 12),
+              if (widget.session.isAnonymous) ...<Widget>[
+                ListTile(
+                  key: const Key('girls-settings-register'),
+                  leading: const Icon(Icons.person_add_alt_rounded, color: _pink),
+                  title: const Text('作品を引き継げるように登録'),
+                  subtitle: const Text('未登録のまま端末を変更したり、アプリを削除したりすると、作品や保存データを復旧できないことがあります。'),
+                  onTap: () => Navigator.of(sheetContext).pop(_AccountAction.register),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.login_rounded, color: _lavender),
+                  title: const Text('登録済みのIDでログイン'),
+                  subtitle: const Text('今の作品はこの端末の匿名アカウントに残ります。'),
+                  onTap: () => Navigator.of(sheetContext).pop(_AccountAction.existingLogin),
+                ),
+              ] else
               ListTile(
                 key: const Key('girls-settings-email'),
                 leading: const Icon(
@@ -266,7 +292,7 @@ class _GirlsHomeShopShellState extends State<GirlsHomeShopShell> {
                 onTap: () =>
                     Navigator.of(sheetContext).pop(_AccountAction.refresh),
               ),
-              ListTile(
+              if (!widget.session.isAnonymous) ListTile(
                 key: const Key('girls-settings-delete-account'),
                 leading: const Icon(
                   Icons.person_remove_rounded,
@@ -280,7 +306,7 @@ class _GirlsHomeShopShellState extends State<GirlsHomeShopShell> {
                 onTap: () => Navigator.of(sheetContext)
                     .pop(_AccountAction.deleteAccount),
               ),
-              ListTile(
+              if (!widget.session.isAnonymous) ListTile(
                 leading: const Icon(Icons.logout_rounded, color: _pink),
                 title: const Text('ログアウト'),
                 onTap: () =>
@@ -294,6 +320,11 @@ class _GirlsHomeShopShellState extends State<GirlsHomeShopShell> {
     if (!mounted) return;
 
     switch (action) {
+      case _AccountAction.register:
+        await HostedGuestAccessScope.openAuthentication(context);
+      case _AccountAction.existingLogin:
+        final HostedAuthenticationLauncher? login = widget.onExistingLogin;
+        if (login != null) await login(context);
       case _AccountAction.email:
         setState(() {
           _novelFlowActive = false;

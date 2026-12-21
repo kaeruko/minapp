@@ -45,6 +45,8 @@ class HostedConsumerApi implements HostedPlatformApi {
   Stream<AuthenticatedSession> get authenticatedSessions =>
       _authenticatedSessions.stream;
 
+  bool get requiresPersistentLogin => false;
+
   Future<AuthResult> login(String loginId, String password) async {
     final RefreshableAuthResult result = await _authClient.login(
       loginId,
@@ -58,9 +60,11 @@ class HostedConsumerApi implements HostedPlatformApi {
     }
 
     final AuthenticatedSession session = result.toSession();
-    await _ensureCommunity(session);
-
     final String? refreshToken = result.refreshToken;
+    if (requiresPersistentLogin && refreshToken == null) {
+      throw const FormatException('This sign-in requires a refresh token.');
+    }
+    await _ensureCommunity(session);
     if (refreshToken == null) {
       await _sessionStore.clearRefreshToken();
     } else {
@@ -94,7 +98,9 @@ class HostedConsumerApi implements HostedPlatformApi {
       debugPrint('${edition.displayName} session restore: succeeded.');
       return session;
     } on ApiException catch (error) {
-      if (error.statusCode == 401 && error.code == 'invalid_refresh_token') {
+      if (!requiresPersistentLogin &&
+          error.statusCode == 401 &&
+          error.code == 'invalid_refresh_token') {
         debugPrint(
           '${edition.displayName} session restore: invalid refresh token; '
           'clearing saved login.',

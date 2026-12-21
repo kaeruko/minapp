@@ -1,15 +1,15 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:minapp_mobile/builtin_webview.dart';
-import 'package:minapp_mobile/girls/girls_guest_home_page.dart';
+import 'package:minapp_mobile/girls/girls_home_shop_shell.dart';
 import 'package:minapp_mobile/girls/girls_persistent_app.dart';
 import 'package:minapp_mobile/girls/girls_session_store.dart';
 import 'package:minapp_mobile/girls/hosted_girls_api.dart';
-import 'package:minapp_mobile/hosted_guest_access.dart';
 
 void main() {
   testWidgets('fresh launch enters guest home instead of auth', (
@@ -153,62 +153,68 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('returning from MinAppchi offers guests a way to arrange it', (
+  testWidgets('anonymous MinAppchi offers normal arrangement without registration', (
     WidgetTester tester,
   ) async {
-    int backendRequests = 0;
-    int authRequests = 0;
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    FlutterSecureStorage.setMockInitialValues(<String, String>{});
+    const String workspaceId = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+    int starts = 0;
     final MockClient client = MockClient((http.Request request) async {
-      backendRequests += 1;
-      return http.Response('unexpected', 500);
+      final Object body = switch (request.url.path) {
+        '/hosted/account/anonymous' => <String, Object?>{
+            'state': 'authenticated', 'token_type': 'Bearer', 'expires_in': 3600,
+            'access_token': 'guest-access', 'refresh_token': 'guest-refresh',
+          },
+        '/hosted/groups' => <String, Object?>{
+            'groups': <Object?>[
+              <String, Object?>{
+                'group_id': workspaceId, 'name': 'わたしの作業スペース', 'role': 'owner',
+                'status': 'active', 'personal_workspace': true,
+              },
+            ],
+          },
+        '/hosted/groups/$workspaceId/apps' => <String, Object?>{'apps': <Object?>[]},
+        _ => fail('Unexpected request to ${request.url.path}'),
+      };
+      if (request.url.path == '/hosted/account/anonymous') {
+        starts += 1;
+      } else {
+        expect(request.headers['authorization'], 'Bearer guest-access');
+      }
+      return http.Response(jsonEncode(body), 200, headers: const <String, String>{
+        'content-type': 'application/json',
+      });
     });
     addTearDown(client.close);
 
     await tester.pumpWidget(
-      MaterialApp(
-        home: HostedGuestAccessScope(
-          onAuthenticationRequested: (_) async {
-            authRequests += 1;
-          },
-          child: GirlsGuestHomePage(
-            api: HostedGirlsApi(
-              baseUri: Uri.parse('https://girls-api.example.com'),
-              client: client,
-            ),
-          ),
+      GirlsPersistentApp(
+        api: HostedGirlsApi(
+          baseUri: Uri.parse('https://girls-api.example.com'), client: client,
+          sessionStore: _EmptySessionStore(), anonymousStorage: const FlutterSecureStorage(),
         ),
       ),
     );
     await tester.pumpAndSettle();
 
-    final Finder card = find.byKey(const Key('girls-guest-minappchi'));
-    final Finder prompt = find.text('みんアプっちのアレンジには登録が必要です');
-    Future<void> playAndReturn() async {
-      await tester.tap(card);
-      await tester.pumpAndSettle();
-      expect(
-        tester.widget<BuiltInWebViewPage>(find.byType(BuiltInWebViewPage)).appId,
-        'minappchi',
-      );
-      expect(prompt, findsNothing);
-      await tester.pageBack();
-      await tester.pumpAndSettle();
-      expect(prompt, findsOneWidget);
-    }
-
-    await playAndReturn();
-    expect(find.textContaining('コピーを作って自分好みに'), findsOneWidget);
-    await tester.tap(find.text('今はしない'));
+    expect(tester.widget<GirlsHomeShopShell>(find.byType(GirlsHomeShopShell)).session.isAnonymous, isTrue);
+    final Finder card = find.byKey(const Key('girls-home-minappchi-app'));
+    await tester.tap(card);
     await tester.pumpAndSettle();
-    expect(card, findsOneWidget);
-    expect(prompt, findsNothing);
-    expect(authRequests, 0);
-
-    await playAndReturn();
-    await tester.tap(find.text('登録・ログインへ'));
+    expect(tester.widget<BuiltInWebViewPage>(find.byType(BuiltInWebViewPage)).appId, 'minappchi');
+    await tester.tap(find.byKey(const Key('girls-footer-home')));
     await tester.pumpAndSettle();
-    expect(authRequests, 1);
-    expect(backendRequests, 0);
+    expect(find.byKey(const Key('girls-builtin-arrange-confirm')), findsOneWidget);
+    expect(find.text('登録・ログインへ'), findsNothing);
+    await tester.tap(find.byKey(const Key('girls-builtin-arrange-later')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('girls-shell-settings')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('girls-settings-register')), findsOneWidget);
+    expect(find.textContaining('復旧できないことがあります'), findsOneWidget);
+    expect(starts, 1);
     expect(tester.takeException(), isNull);
   });
 

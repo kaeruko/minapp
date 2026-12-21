@@ -69,7 +69,7 @@ class ManagedHarness(HostedShopManagedBackend):
         self._dynamodb = FakeDynamo()
 
     def _user_by_auth_subject(self, auth_subject: str) -> Any:
-        return SimpleNamespace(user_id=GROUP_OWNER_ID)
+        return SimpleNamespace(user_id=GROUP_OWNER_ID, is_anonymous=False)
 
     def _app_meta(self, app_id: str) -> dict[str, Any]:
         if app_id != APP_ID:

@@ -127,6 +127,7 @@ void main() {
           'stats': <String, Object?>{
             'total_plays': 0,
             'unique_users': 0,
+            'monthly_plays': 0,
           },
           'visibility': 'visible',
           'group_name': 'テストグループ',
@@ -186,8 +187,7 @@ void main() {
         find.widgetWithText(OutlinedButton, '自分好みにアレンジ');
     expect(arrangeButton, findsOneWidget);
     await tester.tap(arrangeButton);
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pumpAndSettle();
     expect(addRequests, 0);
     expect(find.text('どうやってアレンジする？'), findsOneWidget);
     expect(tester.takeException(), isNull);

@@ -232,12 +232,16 @@ class GirlsAuthPage extends StatefulWidget {
     required this.api,
     required this.onAuthenticated,
     this.canCancel = false,
+    this.anonymousSession,
+    this.startInRegistration = false,
     super.key,
   });
 
   final HostedGirlsApi api;
   final ValueChanged<AuthenticatedSession> onAuthenticated;
   final bool canCancel;
+  final AuthenticatedSession? anonymousSession;
+  final bool startInRegistration;
 
   @override
   State<GirlsAuthPage> createState() => _GirlsAuthPageState();
@@ -258,6 +262,7 @@ class _GirlsAuthPageState extends State<GirlsAuthPage> {
   @override
   void initState() {
     super.initState();
+    _creating = widget.startInRegistration;
     _loadLegal();
   }
 
@@ -342,11 +347,12 @@ class _GirlsAuthPageState extends State<GirlsAuthPage> {
       _error = null;
     });
     try {
-      final HostedRegistrationResult registration = await widget.api.register(
-        loginId: loginId,
-        password: password,
-        legal: legal,
-      );
+      final AuthenticatedSession? anonymous = widget.anonymousSession;
+      final HostedRegistrationResult registration = anonymous == null
+          ? await widget.api.register(loginId: loginId, password: password, legal: legal)
+          : await widget.api.registerAnonymous(
+              anonymous: anonymous, loginId: loginId, password: password, legal: legal,
+            );
       if (!mounted) return;
       await _showRecoveryCode(registration.recoveryCode);
       if (!mounted) return;
@@ -356,6 +362,7 @@ class _GirlsAuthPageState extends State<GirlsAuthPage> {
           'New Hosted account unexpectedly returned a password challenge.',
         );
       }
+      if (anonymous != null) await widget.api.clearConvertedAnonymousSession();
       if (mounted) widget.onAuthenticated(auth);
     } catch (error) {
       if (mounted) setState(() => _error = girlsMessageFor(error));
@@ -445,7 +452,7 @@ class _GirlsAuthPageState extends State<GirlsAuthPage> {
                   leading: widget.canCancel
                       ? IconButton(
                           key: const Key('girls-auth-back'),
-                          onPressed: () => Navigator.of(context).pop(),
+                          onPressed: _busy ? null : () => Navigator.of(context).pop(),
                           icon: const Icon(Icons.arrow_back_rounded),
                           tooltip: 'ゲストホームへ戻る',
                         )
@@ -463,6 +470,8 @@ class _GirlsAuthPageState extends State<GirlsAuthPage> {
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: <Widget>[
                           if (_creating) ...<Widget>[
+                            if (widget.anonymousSession != null)
+                              const Text('今の作品と保存データを登録したアカウントに引き継げます。'),
                             const Text(
                               'メールアドレスや電話番号はいらないよ。',
                               textAlign: TextAlign.center,

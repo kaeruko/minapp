@@ -20,6 +20,7 @@ import 'girls_groups_dashboard_page.dart';
 import 'girls_home_mascot_prompt.dart';
 import 'girls_builtin_install_api.dart';
 import 'girls_profile_page.dart';
+import 'girls_registration.dart';
 import 'girls_source_zip.dart';
 import 'hosted_girls_upload_api.dart';
 import 'girls_scaffold.dart';
@@ -122,8 +123,9 @@ class _GirlsHomePageState extends State<GirlsHomePage> {
   }
 
   void _setCurrentGroup(HostedGroup? group) {
-    if (group == null || !isGirlsCommunityGroup(group)) {
-      throw StateError('Girls home can only select the community space.');
+    if (group == null || (!group.isPersonalWorkspace &&
+        (widget.session.isAnonymous || !isGirlsCommunityGroup(group)))) {
+      throw StateError('Girls home can only select its default workspace.');
     }
     if (_currentGroup?.groupId == group.groupId) return;
     setState(() => _currentGroup = group);
@@ -140,7 +142,9 @@ class _GirlsHomePageState extends State<GirlsHomePage> {
       final List<HostedGroup> groups = await widget.api.listGroups(
         widget.session.accessToken,
       );
-      final HostedGroup currentGroup = requireGirlsCommunityGroup(groups);
+      final HostedGroup currentGroup = requireGirlsWorkspace(
+        groups, anonymous: widget.session.isAnonymous,
+      );
 
       GirlsHomeMascotPrompt? mascotPrompt;
       final List<HostedGroupApp> apps = await widget.api.listGroupApps(
@@ -585,6 +589,10 @@ class _GirlsHomePageState extends State<GirlsHomePage> {
   }
 
   Future<void> _openGroups() async {
+    if (widget.session.isAnonymous) {
+      await requireGirlsRegistration(context, 'グループの利用');
+      return;
+    }
     await Navigator.of(context).push<void>(
       MaterialPageRoute<void>(
         builder: (BuildContext routeContext) => GirlsGroupsDashboardPage(
@@ -731,6 +739,10 @@ class _GirlsHomePageState extends State<GirlsHomePage> {
   }
 
   Future<void> _createGroupFromHome() async {
+    if (widget.session.isAnonymous) {
+      await requireGirlsRegistration(context, 'グループの作成');
+      return;
+    }
     if (_creatingGroup) return;
     final String? rawName = await _askForGroupName();
     if (rawName == null || !mounted) return;

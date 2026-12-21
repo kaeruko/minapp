@@ -146,13 +146,21 @@ class HostedLegalBackend(HostedCatalogBackend):
         password: str,
         terms_version: str,
         privacy_version: str,
+        *,
+        anonymous_subject: str | None = None,
     ) -> dict[str, Any]:
         validate_legal_versions(terms_version, privacy_version)
 
-        user_id = uuid.uuid4().hex
+        anonymous = None
+        if anonymous_subject is not None:
+            anonymous = self._user_by_auth_subject(anonymous_subject)
+            if not anonymous.is_anonymous:
+                raise ApiProblem(409, "already_registered", "このアカウントは登録済みです。")
+        user_id = anonymous.user_id if anonymous is not None else uuid.uuid4().hex
         recovery_code = _new_recovery_code()
         recovery_hash = _recovery_hash(recovery_code)
         accepted_at = _now_iso()
+        identity_write_started = False
 
         try:
             self._cognito.admin_create_user(
@@ -186,16 +194,28 @@ class HostedLegalBackend(HostedCatalogBackend):
             )
             auth_item = self._auth_item(user)
             user_item = self._user_item(user)
+            registration_fields = {
+                "recovery_hash": _string_attr(recovery_hash),
+                "terms_version": _string_attr(terms_version),
+                "privacy_version": _string_attr(privacy_version),
+                "terms_accepted": {"BOOL": True},
+                "privacy_accepted": {"BOOL": True},
+                "terms_accepted_at": _string_attr(accepted_at),
+                "privacy_accepted_at": _string_attr(accepted_at),
+            }
             for item in (auth_item, user_item):
-                item["recovery_hash"] = _string_attr(recovery_hash)
-                item["terms_version"] = _string_attr(terms_version)
-                item["privacy_version"] = _string_attr(privacy_version)
-                item["terms_accepted"] = {"BOOL": True}
-                item["privacy_accepted"] = {"BOOL": True}
-                item["terms_accepted_at"] = _string_attr(accepted_at)
-                item["privacy_accepted_at"] = _string_attr(accepted_at)
-            self._transact_put_new([auth_item, user_item])
+                item.update(registration_fields)
+            identity_write_started = True
+            if anonymous is None:
+                self._transact_put_new([auth_item, user_item])
+            else:
+                self._convert_anonymous_identity(anonymous, user, auth_item, registration_fields)
         except Exception as original_exc:
+            # A timeout can occur after DynamoDB commits the handoff. Never
+            # delete the new Cognito identity when its commit status is unknown.
+            if (anonymous is not None and identity_write_started
+                    and _aws_error_code(original_exc) != "TransactionCanceledException"):
+                raise
             try:
                 self._cognito.admin_delete_user(
                     UserPoolId=self._user_pool_id,
@@ -205,6 +225,8 @@ class HostedLegalBackend(HostedCatalogBackend):
                 raise RuntimeError(
                     "Hosted registration failed after Cognito user creation, and cleanup also failed."
                 ) from cleanup_exc
+            if anonymous is not None and _aws_error_code(original_exc) == "TransactionCanceledException":
+                raise ApiProblem(409, "registration_conflict", "登録状態が更新されました。登録したIDでログインをお試しください。") from original_exc
             raise original_exc
 
         return {
@@ -219,6 +241,61 @@ class HostedLegalBackend(HostedCatalogBackend):
                 "accepted_at": accepted_at,
             },
         }
+
+    def _convert_anonymous_identity(
+        self, anonymous: _User, user: _User, auth_item: dict[str, Any], fields: dict[str, Any],
+    ) -> None:
+        values = {f":{name}": value for name, value in fields.items()}
+        values.update({
+            ":old_subject": _string_attr(anonymous.auth_subject),
+            ":new_subject": _string_attr(user.auth_subject),
+            ":active": _string_attr("active"),
+            ":anonymous": {"BOOL": True},
+            ":registered": {"BOOL": False},
+            ":login": _string_attr(user.login_id),
+        })
+        assignments = ", ".join(f"{name} = :{name}" for name in fields)
+        user_pk = f"USER#{user.user_id}"
+        group_pk = f"GROUP#{user.user_id}"
+        workspace_memberships = [
+            {"Update": {
+                "TableName": self._table_name,
+                "Key": {"pk": _string_attr(pk), "sk": _string_attr(sk)},
+                "ConditionExpression": "attribute_exists(pk)",
+                "UpdateExpression": "SET login_id = :login",
+                "ExpressionAttributeValues": {":login": values[":login"]},
+            }}
+            for pk, sk in ((user_pk, group_pk), (group_pk, f"MEMBER#{user.user_id}"))
+        ]
+        self._dynamodb.transact_write_items(TransactItems=[
+            {"Put": {
+                "TableName": self._table_name, "Item": auth_item,
+                "ConditionExpression": "attribute_not_exists(pk)",
+            }},
+            {"Update": {
+                "TableName": self._table_name,
+                "Key": {"pk": _string_attr(user_pk), "sk": _string_attr("PROFILE")},
+                "ConditionExpression": "auth_subject = :old_subject AND is_anonymous = :anonymous AND #status = :active",
+                "UpdateExpression": (
+                    "SET auth_subject = :new_subject, login_id = :login, "
+                    f"is_anonymous = :registered, {assignments}"
+                ),
+                "ExpressionAttributeNames": {"#status": "status"},
+                "ExpressionAttributeValues": values,
+            }},
+            {"Update": {
+                "TableName": self._table_name,
+                "Key": {"pk": _string_attr(f"AUTH#{anonymous.auth_subject}"), "sk": _string_attr("PROFILE")},
+                "ConditionExpression": "#status = :active AND is_anonymous = :anonymous",
+                "UpdateExpression": "SET #status = :converted",
+                "ExpressionAttributeNames": {"#status": "status"},
+                "ExpressionAttributeValues": {
+                    ":active": values[":active"], ":anonymous": values[":anonymous"],
+                    ":converted": _string_attr("converted"),
+                },
+            }},
+            *workspace_memberships,
+        ])
 
     def create_launch_session(
         self,
