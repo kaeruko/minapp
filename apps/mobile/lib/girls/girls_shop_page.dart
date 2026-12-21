@@ -741,7 +741,7 @@ class _GirlsShopDetailPageState extends State<GirlsShopDetailPage> {
                       : !_installStateResolved
                           ? '追加状況を確認できません'
                           : _installedCopy == null
-                              ? 'マイアプリに追加'
+                              ? '自分好みにアレンジ'
                               : 'マイアプリから削除',
             ),
           ),
