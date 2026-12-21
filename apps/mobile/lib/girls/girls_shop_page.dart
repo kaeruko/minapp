@@ -6,7 +6,7 @@ import '../hosted_app_webview.dart';
 import '../hosted_runtime_bridge.dart';
 import '../hosted_guest_access.dart';
 import '../ugc_safety.dart';
-import 'girls_apps_page.dart';
+import 'girls_app_edit_entry_page.dart';
 import 'girls_errors.dart';
 import 'girls_scaffold.dart';
 import 'girls_shop_api.dart';
@@ -355,6 +355,43 @@ class _GirlsShopDetailPageState extends State<GirlsShopDetailPage> {
     super.dispose();
   }
 
+  Future<HostedGroupApp?> _findInstalledCopy(HostedGroup group) async {
+    final List<HostedGroupApp> apps = await widget.api.listGroupApps(
+      accessToken: _session.accessToken,
+      groupId: group.groupId,
+    );
+    final List<HostedGroupApp> editableUploads = apps
+        .where((HostedGroupApp candidate) =>
+            candidate.sourceKind == 'upload' && candidate.editable)
+        .toList(growable: false);
+    final List<HostedGroupApp> linked = editableUploads
+        .where((HostedGroupApp candidate) =>
+            candidate.shopSourceAppId == widget.app.appId)
+        .toList(growable: false);
+    if (linked.length > 1) {
+      throw StateError('同じショップ作品に紐づくアプリが複数あります。');
+    }
+    if (linked.isNotEmpty) return linked.single;
+
+    final List<HostedGroupApp> legacy = editableUploads
+        .where((HostedGroupApp candidate) =>
+            candidate.shopSourceAppId == null &&
+            candidate.title == widget.app.title)
+        .toList(growable: false);
+    if (legacy.length > 1) {
+      throw StateError('同じ名前の旧形式アプリが複数あるため、自動移行できません。');
+    }
+    if (legacy.isEmpty) return null;
+    final HostedGroupApp synced = await widget.shopApi.syncThumbnailToGroupCopy(
+      accessToken: _session.accessToken,
+      app: widget.app,
+      groupId: group.groupId,
+      targetAppId: legacy.single.appId,
+    );
+    widget.onGroupAppsChanged?.call();
+    return synced;
+  }
+
   Future<void> _loadInstallState() async {
     if (!_checkingInstallState || _installStateResolved || _error != null) {
       setState(() {
@@ -374,53 +411,7 @@ class _GirlsShopDetailPageState extends State<GirlsShopDetailPage> {
       return;
     }
     try {
-      final List<HostedGroupApp> apps = await widget.api.listGroupApps(
-        accessToken: _session.accessToken,
-        groupId: group.groupId,
-      );
-      final List<HostedGroupApp> editableUploads = apps
-          .where(
-            (HostedGroupApp candidate) =>
-                candidate.sourceKind == 'upload' && candidate.editable,
-          )
-          .toList(growable: false);
-
-      final List<HostedGroupApp> linked = editableUploads
-          .where(
-            (HostedGroupApp candidate) =>
-                candidate.shopSourceAppId == widget.app.appId,
-          )
-          .toList(growable: false);
-      if (linked.length > 1) {
-        throw StateError(
-          '同じショップ作品に紐づくアプリが複数あります。',
-        );
-      }
-
-      HostedGroupApp? installed = linked.isEmpty ? null : linked.single;
-      if (installed == null) {
-        final List<HostedGroupApp> legacy = editableUploads
-            .where(
-              (HostedGroupApp candidate) =>
-                  candidate.shopSourceAppId == null &&
-                  candidate.title == widget.app.title,
-            )
-            .toList(growable: false);
-        if (legacy.length > 1) {
-          throw StateError(
-            '同じ名前の旧形式アプリが複数あるため、自動移行できません。',
-          );
-        }
-        if (legacy.length == 1) {
-          installed = await widget.shopApi.syncThumbnailToGroupCopy(
-            accessToken: _session.accessToken,
-            app: widget.app,
-            groupId: group.groupId,
-            targetAppId: legacy.single.appId,
-          );
-          widget.onGroupAppsChanged?.call();
-        }
-      }
+      final HostedGroupApp? installed = await _findInstalledCopy(group);
 
       if (!mounted) return;
       setState(() {
@@ -485,102 +476,65 @@ class _GirlsShopDetailPageState extends State<GirlsShopDetailPage> {
         }
       });
 
-  Future<void> _addToGroup() => _run(() async {
+  Future<void> _openArrangement(HostedGroupApp copy) async {
+    if (copy.sourceKind != 'upload' ||
+        !copy.editable ||
+        copy.sourceRevision == null) {
+      throw StateError('アレンジできる既存アプリを確認できません。');
+    }
+    final ManagedHostedAppDetail detail = await _managementApi.getApp(
+      accessToken: _session.accessToken,
+      appId: copy.appId,
+    );
+    final HostedGroupApp latest = detail.summary.app;
+    final int? latestRevision = detail.summary.sourceRevision;
+    if (latest.appId != copy.appId ||
+        latest.groupId != copy.groupId ||
+        latest.sourceKind != 'upload' ||
+        !latest.editable ||
+        latestRevision == null) {
+      throw StateError('アレンジ対象のアプリ情報が一致しません。');
+    }
+    if (!mounted) return;
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (BuildContext context) => GirlsAppEditEntryPage(
+          api: _managementApi,
+          accessToken: _session.accessToken,
+          groupId: latest.groupId,
+          appId: latest.appId,
+          title: latest.title,
+          expectedRevision: latestRevision,
+          shopSourceAppId: latest.shopSourceAppId,
+          builtinId: latest.builtinId,
+        ),
+      ),
+    );
+    if (!mounted) return;
+    widget.onGroupAppsChanged?.call();
+    await _loadInstallState();
+  }
+
+  Future<void> _arrange() => _run(() async {
         final HostedGroup? group = widget.currentGroup;
         if (group == null) {
           throw StateError('追加先のグループが選ばれていません。');
         }
-        final HostedGroupApp added = await widget.shopApi.addToGroup(
-          accessToken: _session.accessToken,
-          app: widget.app,
-          groupId: group.groupId,
-        );
+        // A second lookup avoids a duplicate copy if the state changed since
+        // this page was loaded. Ambiguous matches are errors, not guesses.
+        HostedGroupApp? copy = await _findInstalledCopy(group);
+        if (copy == null) {
+          copy = await widget.shopApi.addToGroup(
+            accessToken: _session.accessToken,
+            app: widget.app,
+            groupId: group.groupId,
+          );
+          widget.onGroupAppsChanged?.call();
+        }
         if (!mounted) return;
-        setState(() => _installedCopy = added);
-        widget.onGroupAppsChanged?.call();
-        final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
-        messenger.showSnackBar(
-          SnackBar(
-            content: InkWell(
-              onTap: () async {
-                if (!mounted) return;
-                messenger.hideCurrentSnackBar();
-                await Navigator.of(context).push<bool>(
-                  MaterialPageRoute<bool>(
-                    builder: (BuildContext context) => GirlsAppDetailPage(
-                      api: widget.api,
-                      session: _session,
-                      appId: added.appId,
-                    ),
-                  ),
-                );
-                if (!mounted) return;
-                widget.onGroupAppsChanged?.call();
-                await _loadInstallState();
-              },
-              child: Row(
-                children: <Widget>[
-                  Expanded(
-                    child: Text(
-                      '「${widget.app.title}」をマイアプリに追加したよ',
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  const Icon(Icons.chevron_right_rounded),
-                ],
-              ),
-            ),
-          ),
-        );
+        setState(() => _installedCopy = copy);
+        await _openArrangement(copy);
       });
-
-  Future<void> _removeFromGroup() async {
-    if (_busy) return;
-    final HostedGroup? group = widget.currentGroup;
-    final HostedGroupApp? installed = _installedCopy;
-    if (group == null || installed == null) {
-      setState(() => _error = '削除するアプリが見つかりません。');
-      return;
-    }
-    final bool confirmed = await showDialog<bool>(
-          context: context,
-          builder: (BuildContext dialogContext) => AlertDialog(
-            title: const Text('マイアプリから削除する？'),
-            content: Text(
-              '「${widget.app.title}」をマイアプリから削除します。'
-              'この操作は取り消せません。',
-            ),
-            actions: <Widget>[
-              TextButton(
-                onPressed: () => Navigator.of(dialogContext).pop(false),
-                child: const Text('キャンセル'),
-              ),
-              FilledButton(
-                onPressed: () => Navigator.of(dialogContext).pop(true),
-                child: const Text('削除'),
-              ),
-            ],
-          ),
-        ) ??
-        false;
-    if (!confirmed || !mounted) return;
-
-    await _run(() async {
-      await _managementApi.deleteApp(
-        accessToken: _session.accessToken,
-        groupId: group.groupId,
-        appId: installed.appId,
-      );
-      if (!mounted) return;
-      setState(() => _installedCopy = null);
-      widget.onGroupAppsChanged?.call();
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('「${widget.app.title}」をマイアプリから削除したよ'),
-        ),
-      );
-    });
-  }
 
   Future<void> _report() async {
     if (_busy) return;
@@ -707,42 +661,29 @@ class _GirlsShopDetailPageState extends State<GirlsShopDetailPage> {
           OutlinedButton.icon(
             onPressed: guest
                 ? () => HostedGuestAccessScope.requireAuthentication(
-                      context, feature: 'マイアプリへの追加',
+                      context, feature: '自分好みにアレンジ',
                     )
                 : _busy ||
                     _checkingInstallState ||
                     !_installStateResolved ||
                     widget.currentGroup == null
                 ? null
-                : _installedCopy == null
-                    ? _addToGroup
-                    : _removeFromGroup,
-            style: _installStateResolved && _installedCopy != null
-                ? OutlinedButton.styleFrom(
-                    foregroundColor: Theme.of(context).colorScheme.error,
-                  )
-                : null,
+                : _arrange,
             icon: Icon(
-              guest
-                  ? Icons.add_to_photos_rounded
-                  : !_installStateResolved
+              !_installStateResolved && !guest
                   ? Icons.error_outline_rounded
-                  : _installedCopy == null
-                      ? Icons.add_to_photos_rounded
-                      : Icons.delete_outline_rounded,
+                  : Icons.auto_fix_high_rounded,
             ),
             label: Text(
               guest
-                  ? '追加するには登録・ログイン'
+                  ? 'アレンジするには登録・ログイン'
                   : widget.currentGroup == null
-                  ? '追加するグループを選んでね'
+                  ? 'アレンジするグループを選んでね'
                   : _checkingInstallState
-                      ? '追加状況を確認中…'
+                      ? 'アレンジの準備を確認中…'
                       : !_installStateResolved
                           ? '追加状況を確認できません'
-                          : _installedCopy == null
-                              ? '自分好みにアレンジ'
-                              : 'マイアプリから削除',
+                          : '自分好みにアレンジ',
             ),
           ),
           const SizedBox(height: 18),

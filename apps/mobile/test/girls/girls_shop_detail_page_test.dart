@@ -84,6 +84,115 @@ void main() {
     expect(find.text('おためしプレイの記録は保存されません'), findsNothing);
   });
 
+  testWidgets('existing shop copy opens arrangement without adding another', (
+    WidgetTester tester,
+  ) async {
+    int addRequests = 0;
+    final MockClient client = MockClient((http.Request request) async {
+      if (request.method == 'GET' &&
+          request.url.path == '/hosted/groups/$groupId/apps') {
+        return jsonResponse(<String, Object?>{
+          'apps': <Object?>[
+            <String, Object?>{
+              'app_id': 'dddddddddddddddddddddddddddddddd',
+              'group_id': groupId,
+              'title': 'ねこゲーム',
+              'source_kind': 'upload',
+              'created_at': '2026-09-30T00:00:00Z',
+              'owner_user_id': ownerUserId,
+              'editable': true,
+              'source_revision': 1,
+              'published_version': null,
+              'shop_source_app_id': appId,
+              'shop_source_version': 1,
+            },
+          ],
+        });
+      }
+      if (request.method == 'GET' &&
+          request.url.path ==
+              '/hosted/my/apps/dddddddddddddddddddddddddddddddd') {
+        return jsonResponse(<String, Object?>{
+          'app_id': 'dddddddddddddddddddddddddddddddd',
+          'group_id': groupId,
+          'title': 'ねこゲーム',
+          'source_kind': 'upload',
+          'created_at': '2026-09-30T00:00:00Z',
+          'owner_user_id': ownerUserId,
+          'editable': true,
+          'source_revision': 1,
+          'published_version': null,
+          'shop_source_app_id': appId,
+          'shop_source_version': 1,
+          'stats': <String, Object?>{
+            'total_plays': 0,
+            'unique_users': 0,
+          },
+          'visibility': 'visible',
+          'group_name': 'テストグループ',
+          'source_history': <Object?>[],
+          'published_history': <Object?>[],
+        });
+      }
+      if (request.method == 'POST' &&
+          request.url.path == '/shop/apps/$appId/add') {
+        addRequests += 1;
+        return jsonResponse(<String, Object?>{}, 500);
+      }
+      throw StateError(
+        'Unexpected request: ${request.method} ${request.url.path}',
+      );
+    });
+    addTearDown(client.close);
+    final HostedGirlsApi api = HostedGirlsApi(
+      baseUri: Uri.parse('https://example.com'),
+      client: client,
+    );
+    final GirlsShopApi shopApi = GirlsShopApi(
+      baseUri: Uri.parse('https://example.com'),
+      client: client,
+    );
+    addTearDown(shopApi.close);
+
+    await tester.pumpWidget(MaterialApp(
+      home: GirlsShopDetailPage(
+        api: api,
+        shopApi: shopApi,
+        session: const AuthenticatedSession(
+          accessToken: 'test-token',
+          expiresIn: 3600,
+        ),
+        app: GirlsShopApp(
+          appId: appId,
+          version: '1',
+          title: 'ねこゲーム',
+          ownerUserId: ownerUserId,
+          ownerDisplayName: 'ねこさん',
+          publishedAt: DateTime.utc(2026, 9, 30),
+          sha256: List<String>.filled(64, 'd').join(),
+        ),
+        currentGroup: const HostedGroup(
+          groupId: groupId,
+          name: 'テストグループ',
+          role: 'owner',
+          status: 'active',
+        ),
+        onHideCreator: (_) async {},
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    final Finder arrangeButton =
+        find.widgetWithText(OutlinedButton, '自分好みにアレンジ');
+    expect(arrangeButton, findsOneWidget);
+    await tester.tap(arrangeButton);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(addRequests, 0);
+    expect(find.text('どうやってアレンジする？'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'install-state failure keeps shop mutation disabled',
     (WidgetTester tester) async {
