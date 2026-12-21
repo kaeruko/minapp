@@ -402,8 +402,8 @@ class ShopCopyReuseTests(unittest.TestCase):
         test = self
         class FakeShopBackend(self._backend_type):
             def __init__(self):
+                self._published_bucket = "published"
                 self.items = test._deepcopy(existing_items)
-                self.write_calls = 0
                 self.link_calls = 0
                 self.read_zip_calls = 0
 
@@ -476,6 +476,30 @@ class ShopCopyReuseTests(unittest.TestCase):
                 raise AssertionError("must not create new app")
 
         return FakeShopBackend()
+
+    def test_add_route_reuses_linked_copy_that_matches_upload_checksum(self):
+        app = self._deepcopy(self.existing)
+        app["source_revision"] = self._number_attr(1)
+        app["shop_source_app_id"] = self._string_attr(self.shop_id)
+        app["shop_source_version"] = self._number_attr(1)
+        backend = self._backend([app])
+
+        with patch.object(hosted_shop_handler, "_shared_backend", return_value=backend):
+            response = hosted_shop_handler.lambda_handler(
+                _event(
+                    "POST",
+                    f"/shop/apps/{self.shop_id}/add",
+                    subject="subject",
+                    body={"group_id": self.group_id, "version": "1"},
+                ),
+                None,
+            )
+
+        self.assertEqual(response["statusCode"], 200, response["body"])
+        self.assertEqual(json.loads(response["body"])["app_id"], self.existing_id)
+        self.assertEqual(backend.items, [app])
+        self.assertEqual(backend.link_calls, 0)
+        self.assertEqual(backend.read_zip_calls, 0)
 
     def test_unlinked_same_content_reuses_without_updating_source(self):
         backend = self._backend([self.existing])
