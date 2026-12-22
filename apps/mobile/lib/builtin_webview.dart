@@ -8,6 +8,7 @@ import 'package:webview_flutter/webview_flutter.dart';
 
 import 'builtin_state_store.dart';
 import 'girls/girls_scaffold.dart';
+import 'girls/girls_app_home_button.dart';
 import 'minapp_webview_widget.dart';
 
 export 'builtin_state_store.dart' show builtInStatePreferenceKey;
@@ -445,22 +446,40 @@ class _BuiltInWebViewPageState extends State<BuiltInWebViewPage> {
           ? AppBar(title: Text(widget.title))
           : null,
       body: SafeArea(
-        child: _error != null
-            ? Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Text(_error!, textAlign: TextAlign.center),
-                ),
-              )
-            : _controller == null
-                ? const Center(child: CircularProgressIndicator())
-                : Stack(
-                    children: <Widget>[
-                      buildMinAppWebViewWidget(_controller!),
-                      if (_progress < 100)
-                        LinearProgressIndicator(value: _progress / 100),
-                    ],
-                  ),
+        child: Column(
+          children: <Widget>[
+            if (GirlsScaffoldChromeScope.isEmbedded(context))
+              GirlsAppHomeButton(
+                onPressed: () {
+                  final VoidCallback? onHome =
+                      GirlsScaffoldChromeScope.homeAction(context);
+                  if (onHome != null) {
+                    onHome();
+                  } else {
+                    Navigator.of(context).pop();
+                  }
+                },
+              ),
+            Expanded(
+              child: _error != null
+                  ? Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Text(_error!, textAlign: TextAlign.center),
+                      ),
+                    )
+                  : _controller == null
+                      ? const Center(child: CircularProgressIndicator())
+                      : Stack(
+                          children: <Widget>[
+                            buildMinAppWebViewWidget(_controller!),
+                            if (_progress < 100)
+                              LinearProgressIndicator(value: _progress / 100),
+                          ],
+                        ),
+            ),
+          ],
+        ),
       ),
     );
   }

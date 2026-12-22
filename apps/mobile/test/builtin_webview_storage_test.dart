@@ -45,10 +45,34 @@ void main() {
           await open(tester, embedded: embedded);
 
       expect(find.byType(AppBar), embedded ? findsNothing : findsOneWidget);
+      expect(
+        find.byKey(const Key('girls-app-home')),
+        embedded ? findsOneWidget : findsNothing,
+      );
       expect(controller.assets, <String>['assets/builtin/memo_pad/index.html']);
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('Girls built-in home button invokes the shared home action',
+      (WidgetTester tester) async {
+    int homeCalls = 0;
+    await tester.pumpWidget(MaterialApp(
+      home: GirlsScaffoldChromeScope(
+        onHome: () => homeCalls++,
+        child: const BuiltInWebViewPage(
+          appId: 'memo',
+          title: 'マイメモ帳',
+          assetPath: 'assets/builtin/memo_pad/index.html',
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('girls-app-home')));
+    await tester.pump();
+    expect(homeCalls, 1);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('Girls embedded memo keeps one keyboard resize owner',
       (WidgetTester tester) async {

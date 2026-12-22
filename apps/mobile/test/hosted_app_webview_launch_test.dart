@@ -64,6 +64,10 @@ void main() {
       );
 
       expect(find.byType(AppBar), embedded ? findsNothing : findsOneWidget);
+      expect(
+        find.byKey(const Key('girls-app-home')),
+        embedded ? findsOneWidget : findsNothing,
+      );
       expect(find.byType(WebViewWidget), findsOneWidget);
       final _FakeAndroidWebViewController controller =
           platform.controller! as _FakeAndroidWebViewController;
@@ -80,6 +84,31 @@ void main() {
       );
       expect(tester.takeException(), isNull);
     });
+
+    if (embedded) {
+      testWidgets('Girls hosted home button invokes the shared home action',
+          (WidgetTester tester) async {
+        int homeCalls = 0;
+        await tester.pumpWidget(MaterialApp(
+          home: GirlsScaffoldChromeScope(
+            onHome: () => homeCalls++,
+            child: HostedAppWebViewPage.session(
+              title: 'アプリ',
+              contentUri: Uri.parse(
+                '$_origin/hosted/content/$_contentToken/index.html',
+              ),
+              runtimeToken: _runtimeToken,
+              runtimeTransport: transport,
+            ),
+          ),
+        ));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('girls-app-home')));
+        await tester.pump();
+        expect(homeCalls, 1);
+        expect(tester.takeException(), isNull);
+      });
+    }
 
     testWidgets('authoring keeps its title bar with Girls embedding: $embedded',
         (WidgetTester tester) async {
