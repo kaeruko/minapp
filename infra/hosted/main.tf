@@ -1,4 +1,12 @@
 locals {
+  service_pause = jsondecode(file("${path.module}/../service-pause.json"))
+  public_access_paused = (
+    local.service_pause.paused &&
+    local.service_pause.account_id == data.aws_caller_identity.current.account_id &&
+    local.service_pause.region == var.aws_region &&
+    local.service_pause.environment == var.environment
+  )
+
   project_name         = "minapp"
   name_prefix          = var.edition == "girls" ? "${local.project_name}-hosted-${var.environment}" : "${local.project_name}-${var.edition}-hosted-${var.environment}"
   edition_display_name = var.edition == "girls" ? "みんアプ Girls" : "みんアプ工房"
@@ -385,6 +393,8 @@ resource "aws_cloudwatch_log_group" "api" {
 resource "aws_apigatewayv2_api" "api" {
   name          = "${local.name_prefix}-api"
   protocol_type = "HTTP"
+
+  disable_execute_api_endpoint = local.public_access_paused
 
   cors_configuration {
     allow_origins = local.cors_allowed_origins

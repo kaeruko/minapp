@@ -1,4 +1,12 @@
 locals {
+  service_pause = jsondecode(file("${path.module}/../service-pause.json"))
+  public_access_paused = (
+    local.service_pause.paused &&
+    local.service_pause.account_id == data.aws_caller_identity.current.account_id &&
+    local.service_pause.region == var.aws_region &&
+    local.service_pause.environment == var.environment
+  )
+
   project_name         = "minapp-portal"
   name_prefix          = "${local.project_name}-${var.environment}"
   portal_domain        = trimspace(var.portal_domain)
@@ -243,7 +251,7 @@ locals {
 }
 
 resource "aws_cloudfront_distribution" "portal" {
-  enabled             = true
+  enabled             = !local.public_access_paused
   is_ipv6_enabled     = true
   comment             = "MinApp operator Web portal"
   default_root_object = "index.html"

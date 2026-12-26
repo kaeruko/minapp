@@ -134,6 +134,13 @@ try {
     $distribution = Get-PortalTerraformOutput -Name "cloudfront_distribution_id"
     $portalUrl = Get-PortalTerraformOutput -Name "portal_url"
 
+    $enabled = & aws cloudfront get-distribution --id $distribution `
+        --profile $Profile --region $Region --no-cli-pager `
+        --query "Distribution.DistributionConfig.Enabled" --output json
+    if ($LASTEXITCODE -ne 0 -or ($enabled -join "").Trim() -cne "true") {
+        throw "Portal distribution is disabled or could not be verified. See docs/SERVICE_PAUSE.md."
+    }
+
     foreach ($configKey in @("portal-config.json", "girls-config.json")) {
         & aws s3api head-object `
             --bucket $bucket `
