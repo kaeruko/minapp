@@ -3,6 +3,12 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:minapp_mobile/girls/api.dart';
+import 'package:minapp_mobile/girls/girls_shop_api.dart';
+import 'package:minapp_mobile/girls/girls_shop_page.dart';
+import 'package:minapp_mobile/girls/hosted_girls_api.dart';
 import 'package:minapp_mobile/app_webview.dart';
 import 'package:minapp_mobile/girls/girls_scaffold.dart';
 import 'package:minapp_mobile/hosted_app_webview.dart';
@@ -17,6 +23,16 @@ const String _contentToken = 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
 const String _otherContentToken = 'CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC';
 const String _runtimeToken = 'BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB';
 const String _origin = 'https://apps.example.com';
+
+const String appId = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+const String groupId = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
+const String ownerUserId = 'cccccccccccccccccccccccccccccccc';
+
+http.Response jsonResponse(Object value, [int status = 200]) => http.Response(
+      jsonEncode(value),
+      status,
+      headers: const <String, String>{'content-type': 'application/json'},
+    );
 
 void main() {
   late _FakeWebViewPlatform platform;
@@ -148,6 +164,138 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('shop play returns and opens existing arrangement without duplicate', (
+    WidgetTester tester,
+  ) async {
+    int addRequests = 0;
+    final MockClient client = MockClient((http.Request request) async {
+      if (request.method == 'POST' &&
+          request.url.path == '/shop/apps/$appId/launch') {
+        return jsonResponse(<String, Object?>{
+          'url': '$_origin/hosted/content/$_contentToken/index.html',
+          'runtime_token': _runtimeToken,
+          'expires_in': 600,
+        });
+      }
+      if (request.method == 'GET' &&
+          request.url.path == '/hosted/groups/$groupId/apps') {
+        return jsonResponse(<String, Object?>{
+          'apps': <Object?>[
+            <String, Object?>{
+              'app_id': 'dddddddddddddddddddddddddddddddd',
+              'group_id': groupId,
+              'title': 'ねこゲーム',
+              'source_kind': 'upload',
+              'created_at': '2026-09-30T00:00:00Z',
+              'owner_user_id': ownerUserId,
+              'editable': true,
+              'source_revision': 1,
+              'published_version': null,
+              'shop_source_app_id': appId,
+              'shop_source_version': 1,
+            },
+          ],
+        });
+      }
+      if (request.method == 'GET' &&
+          request.url.path ==
+              '/hosted/my/apps/dddddddddddddddddddddddddddddddd') {
+        return jsonResponse(<String, Object?>{
+          'app_id': 'dddddddddddddddddddddddddddddddd',
+          'group_id': groupId,
+          'title': 'ねこゲーム',
+          'source_kind': 'upload',
+          'created_at': '2026-09-30T00:00:00Z',
+          'owner_user_id': ownerUserId,
+          'editable': true,
+          'source_revision': 1,
+          'published_version': null,
+          'shop_source_app_id': appId,
+          'shop_source_version': 1,
+          'stats': <String, Object?>{
+            'total_plays': 0,
+            'unique_users': 0,
+            'monthly_plays': 0,
+          },
+          'visibility': 'visible',
+          'group_name': 'テストグループ',
+          'source_history': <Object?>[],
+          'published_history': <Object?>[],
+        });
+      }
+      if (request.method == 'POST' &&
+          request.url.path == '/shop/apps/$appId/add') {
+        addRequests += 1;
+        return jsonResponse(<String, Object?>{}, 500);
+      }
+      throw StateError(
+        'Unexpected request: ${request.method} ${request.url.path}',
+      );
+    });
+    addTearDown(client.close);
+    final HostedGirlsApi api = HostedGirlsApi(
+      baseUri: Uri.parse('https://example.com'),
+      client: client,
+    );
+    final GirlsShopApi shopApi = GirlsShopApi(
+      baseUri: Uri.parse('https://example.com'),
+      client: client,
+    );
+    addTearDown(shopApi.close);
+
+    await tester.pumpWidget(MaterialApp(
+      builder: (BuildContext context, Widget? child) =>
+          GirlsScaffoldChromeScope(child: child!),
+      home: GirlsShopDetailPage(
+        api: api,
+        shopApi: shopApi,
+        session: const AuthenticatedSession(
+          accessToken: 'test-token',
+          expiresIn: 3600,
+        ),
+        app: GirlsShopApp(
+          appId: appId,
+          version: '1',
+          title: 'ねこゲーム',
+          ownerUserId: ownerUserId,
+          ownerDisplayName: 'ねこさん',
+          publishedAt: DateTime.utc(2026, 9, 30),
+          sha256: List<String>.filled(64, 'd').join(),
+        ),
+        currentGroup: const HostedGroup(
+          groupId: groupId,
+          name: 'テストグループ',
+          role: 'owner',
+          status: 'active',
+        ),
+        onHideCreator: (_) async {},
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    final Finder play = find.widgetWithText(FilledButton, 'あそんでみる');
+    final Finder back = find.byKey(const Key('girls-shop-play-back'));
+    final Finder arrange = find.byKey(const Key('girls-shop-play-arrange'));
+    await tester.tap(play);
+    await tester.pumpAndSettle();
+    expect(back, findsOneWidget);
+    expect(arrange, findsOneWidget);
+    expect(find.byKey(const Key('girls-app-home')), findsNothing);
+    expect(find.byType(WebViewWidget), findsOneWidget);
+    await tester.tap(back);
+    await tester.pumpAndSettle();
+    expect(play, findsOneWidget);
+    expect(addRequests, 0);
+
+    await tester.tap(play);
+    await tester.pumpAndSettle();
+    await tester.tap(arrange);
+    await tester.pumpAndSettle();
+    expect(addRequests, 0);
+    expect(find.text('どうやってアレンジする？'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('Novel authoring replaces the shared Girls footer only while open',
       (WidgetTester tester) async {

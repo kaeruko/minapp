@@ -61,7 +61,8 @@ class HostedAppWebViewPage extends StatefulWidget {
     required this.launch,
     required this.runtimeTransport,
     super.key,
-  })  : sessionContentUri = null,
+  })  : sessionToolbarBuilder = null,
+        sessionContentUri = null,
         sessionRuntimeToken = null,
         authoringLaunch = null,
         authoringTransport = null,
@@ -72,6 +73,7 @@ class HostedAppWebViewPage extends StatefulWidget {
     required Uri contentUri,
     required String runtimeToken,
     required this.runtimeTransport,
+    this.sessionToolbarBuilder,
     super.key,
   })  : launch = null,
         sessionContentUri = contentUri,
@@ -88,6 +90,7 @@ class HostedAppWebViewPage extends StatefulWidget {
     required HostedAuthoringPreviewHost authoringPreviewHost,
     super.key,
   })  : launch = null,
+        sessionToolbarBuilder = null,
         sessionContentUri = launch.contentUri,
         sessionRuntimeToken = launch.runtimeToken,
         authoringLaunch = launch,
@@ -95,6 +98,7 @@ class HostedAppWebViewPage extends StatefulWidget {
         authoringPreviewHost = authoringPreviewHost;
 
   final String title;
+  final WidgetBuilder? sessionToolbarBuilder;
   final HostedLaunchGrant? launch;
   final Uri? sessionContentUri;
   final String? sessionRuntimeToken;
@@ -644,16 +648,20 @@ class _HostedAppWebViewPageState extends State<HostedAppWebViewPage> {
 
   @override
   Widget build(BuildContext context) {
+    final WidgetBuilder? toolbarBuilder = widget.sessionToolbarBuilder;
     return Scaffold(
       backgroundColor: _usesGirlsNovelBackground ? Colors.transparent : null,
-      appBar: !GirlsScaffoldChromeScope.isEmbedded(context) ||
-              widget.authoringLaunch != null
+      appBar: toolbarBuilder == null &&
+              (!GirlsScaffoldChromeScope.isEmbedded(context) ||
+                  widget.authoringLaunch != null)
           ? AppBar(title: Text(widget.title))
           : null,
       body: SafeArea(
         child: Column(
           children: <Widget>[
-            if (GirlsScaffoldChromeScope.isEmbedded(context) &&
+            if (toolbarBuilder != null)
+              Builder(builder: toolbarBuilder)
+            else if (GirlsScaffoldChromeScope.isEmbedded(context) &&
                 widget.authoringLaunch == null)
               GirlsAppHomeButton(
                 onPressed: () {

@@ -336,6 +336,7 @@ class _GirlsShopDetailPageState extends State<GirlsShopDetailPage> {
   }
 
   late final HostedAppManagementApi _managementApi;
+  final ValueNotifier<bool> _playArrangeAvailable = ValueNotifier<bool>(false);
   bool _checkingInstallState = true;
   bool _installStateResolved = false;
   bool _busy = false;
@@ -353,6 +354,7 @@ class _GirlsShopDetailPageState extends State<GirlsShopDetailPage> {
 
   @override
   void dispose() {
+    _playArrangeAvailable.dispose();
     _managementApi.close();
     super.dispose();
   }
@@ -382,6 +384,7 @@ class _GirlsShopDetailPageState extends State<GirlsShopDetailPage> {
   }
 
   Future<void> _loadInstallState() async {
+    _playArrangeAvailable.value = false;
     if (!_checkingInstallState || _installStateResolved || _error != null) {
       setState(() {
         _checkingInstallState = true;
@@ -407,7 +410,10 @@ class _GirlsShopDetailPageState extends State<GirlsShopDetailPage> {
     } catch (error) {
       if (mounted) setState(() => _error = girlsMessageFor(error));
     } finally {
-      if (mounted) setState(() => _checkingInstallState = false);
+      if (mounted) {
+        setState(() => _checkingInstallState = false);
+        _playArrangeAvailable.value = _canArrange;
+      }
     }
   }
 
@@ -426,7 +432,14 @@ class _GirlsShopDetailPageState extends State<GirlsShopDetailPage> {
     }
   }
 
+  bool get _canArrange =>
+      widget.session != null &&
+      widget.currentGroup != null &&
+      !_checkingInstallState &&
+      _installStateResolved;
+
   Future<void> _launch() => _run(() async {
+        bool? arrangeRequested;
         final GirlsGuestPreviewRuntimeTransport? guestPreview =
             widget.session == null ? GirlsGuestPreviewRuntimeTransport() : null;
         try {
@@ -447,20 +460,72 @@ class _GirlsShopDetailPageState extends State<GirlsShopDetailPage> {
             runtimeTransport = widget.api.runtimeClient;
           }
           if (!mounted) return;
-          await Navigator.of(context).push<void>(
-            MaterialPageRoute<void>(
+          arrangeRequested = await Navigator.of(context).push<bool>(
+            MaterialPageRoute<bool>(
               builder: (BuildContext context) => HostedAppWebViewPage.session(
                 title: widget.app.title,
                 contentUri: contentUri,
                 runtimeToken: runtimeToken,
                 runtimeTransport: runtimeTransport,
+                sessionToolbarBuilder: _buildPlayToolbar,
               ),
             ),
           );
         } finally {
           guestPreview?.close();
         }
+        if (mounted && arrangeRequested == true) {
+          if (!_canArrange) {
+            throw StateError('アレンジの準備ができていません。');
+          }
+          await _arrangeApp();
+        }
       });
+
+  Widget _buildPlayToolbar(BuildContext playContext) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(8, 4, 8, 4),
+      child: Row(
+        children: <Widget>[
+          Expanded(
+            child: OutlinedButton.icon(
+              key: const Key('girls-shop-play-back'),
+              onPressed: () => Navigator.of(playContext).pop(),
+              icon: const Icon(Icons.chevron_left_rounded),
+              label: const Text('ショップへ戻る', textAlign: TextAlign.center),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: _lavender,
+                backgroundColor: _cream,
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: ValueListenableBuilder<bool>(
+              valueListenable: _playArrangeAvailable,
+              builder: (BuildContext context, bool available, Widget? child) =>
+                  FilledButton.icon(
+                key: const Key('girls-shop-play-arrange'),
+                onPressed: available
+                    ? () => Navigator.of(playContext).pop(true)
+                    : null,
+                icon: const Icon(Icons.auto_fix_high_rounded),
+                label: const Text(
+                  'このアプリをアレンジ！',
+                  textAlign: TextAlign.center,
+                ),
+                style: FilledButton.styleFrom(
+                  backgroundColor: _lavender,
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 
   Future<void> _openArrangement(HostedGroupApp copy) async {
     if (copy.sourceKind != 'upload' ||
@@ -501,25 +566,27 @@ class _GirlsShopDetailPageState extends State<GirlsShopDetailPage> {
     await _loadInstallState();
   }
 
-  Future<void> _arrange() => _run(() async {
-        final HostedGroup? group = widget.currentGroup;
-        if (group == null) {
-          throw StateError('追加先のグループが選ばれていません。');
-        }
-        // A second lookup avoids a duplicate copy if the state changed since
-        // this page was loaded. Ambiguous matches are errors, not guesses.
-        HostedGroupApp? copy = await _findInstalledCopy(group);
-        if (copy == null) {
-          copy = await widget.shopApi.addToGroup(
-            accessToken: _session.accessToken,
-            app: widget.app,
-            groupId: group.groupId,
-          );
-          widget.onGroupAppsChanged?.call();
-        }
-        if (!mounted) return;
-        await _openArrangement(copy);
-      });
+  Future<void> _arrange() => _run(_arrangeApp);
+
+  Future<void> _arrangeApp() async {
+    final HostedGroup? group = widget.currentGroup;
+    if (group == null) {
+      throw StateError('追加先のグループが選ばれていません。');
+    }
+    // A second lookup avoids a duplicate copy if the state changed since
+    // this page was loaded. Ambiguous matches are errors, not guesses.
+    HostedGroupApp? copy = await _findInstalledCopy(group);
+    if (copy == null) {
+      copy = await widget.shopApi.addToGroup(
+        accessToken: _session.accessToken,
+        app: widget.app,
+        groupId: group.groupId,
+      );
+      widget.onGroupAppsChanged?.call();
+    }
+    if (!mounted) return;
+    await _openArrangement(copy);
+  }
 
   Future<void> _report() async {
     if (_busy) return;
@@ -644,12 +711,7 @@ class _GirlsShopDetailPageState extends State<GirlsShopDetailPage> {
             ),
           const SizedBox(height: 10),
           OutlinedButton.icon(
-            onPressed: guest || _busy ||
-                    _checkingInstallState ||
-                    !_installStateResolved ||
-                    widget.currentGroup == null
-                ? null
-                : _arrange,
+            onPressed: _busy || !_canArrange ? null : _arrange,
             icon: Icon(
               !_installStateResolved && !guest
                   ? Icons.error_outline_rounded
